@@ -44,9 +44,11 @@ export function rebuild() {
 export async function refresh() {
   showSync('loading');
   try {
-    S.files = await S.gh.tree();
+    // 一覧と記録は互いに待たなくてよい
+    const [files] = await Promise.all([S.gh.tree(), S.store.pull()]);
+    S.files = files;
     rebuild();
-    await Promise.all([S.store.pull(), loadFields(), loadAnalysis()]);
+    await Promise.all([loadFields(), loadAnalysis()]);
     S.rerender();
     showSync(S.store.state);
   } catch (e) {

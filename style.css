@@ -51,7 +51,7 @@ code { font-size: .92em; overflow-wrap: anywhere; }
 .top {
   position: sticky; top: 0; z-index: 20; display: flex; align-items: center; gap: 14px;
   padding: 10px max(4vw, 14px); padding-top: calc(10px + env(safe-area-inset-top));
-  background: color-mix(in srgb, var(--surface) 86%, transparent); backdrop-filter: saturate(1.6) blur(14px); -webkit-backdrop-filter: saturate(1.6) blur(14px);
+  background: color-mix(in srgb, var(--surface) 96%, transparent);
   border-bottom: 1px solid var(--line);
 }
 .brand { display: flex; align-items: center; gap: 9px; font-weight: 800; font-size: 17px; text-decoration: none; white-space: nowrap; }
@@ -71,7 +71,7 @@ code { font-size: .92em; overflow-wrap: anywhere; }
 .sync.err::before { background: var(--bad); }
 .tabbar {
   display: none; position: fixed; inset: auto 0 0 0; z-index: 20; background: color-mix(in srgb, var(--surface) 92%, transparent);
-  backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); border-top: 1px solid var(--line); padding-bottom: env(safe-area-inset-bottom);
+  border-top: 1px solid var(--line); padding-bottom: env(safe-area-inset-bottom);
 }
 .tabbar a { flex: 1; text-align: center; text-decoration: none; padding: 13px 0 12px; font-size: 13px; min-height: 50px; color: var(--ink-2); position: relative; }
 .tabbar a.on { color: var(--ink); font-weight: 800; }
@@ -362,7 +362,7 @@ td.num { text-align: right; white-space: nowrap; font-family: var(--num); }
 /* ---------- ファイル表示 ---------- */
 .viewer-bar {
   position: sticky; top: 58px; z-index: 5; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 8px 10px; margin-bottom: 8px;
-  background: color-mix(in srgb, var(--surface) 92%, transparent); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); border-radius: 14px; box-shadow: var(--shadow);
+  background: color-mix(in srgb, var(--surface) 97%, transparent); border-radius: 14px; box-shadow: var(--shadow);
 }
 .vt { flex: 1 1 160px; font-weight: 700; font-size: 14px; overflow-wrap: anywhere; }
 .zoom { display: flex; gap: 4px; }
@@ -411,7 +411,7 @@ main > section.mock-items { background: none; box-shadow: none; padding: 0; }
 
 /* ---------- ダイアログ・お知らせ ---------- */
 dialog#dlg { border: 0; padding: 0; width: min(580px, calc(100vw - 20px)); max-height: calc(100dvh - 32px); color: var(--ink); background: var(--surface); border-radius: 22px; box-shadow: 0 30px 80px -20px rgba(0, 0, 0, .5); }
-dialog#dlg::backdrop { background: rgba(12, 17, 26, .45); backdrop-filter: blur(2px); }
+dialog#dlg::backdrop { background: rgba(12, 17, 26, .5); }
 .dlg-body { padding: 20px; display: grid; gap: 12px; }
 .dlg-body h2 { margin: 0; }
 .qd-head { margin: -20px -20px 4px; padding: 18px 20px 14px; background: var(--sc); color: #fff; }
@@ -462,3 +462,10 @@ dialog#dlg::backdrop { background: rgba(12, 17, 26, .45); backdrop-filter: blur(
 .ana-sim ul { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 6px; }
 .ana-sim li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
 .ana-sim li span:last-child { flex-basis: 100%; font-size: 12px; color: var(--ink-2); }
+
+/* ---- 動きを軽くする ---- */
+html { -webkit-tap-highlight-color: transparent; }
+a, button, label, summary, input, select, textarea { touch-action: manipulation; }
+.scroll, dialog#dlg { overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
+#upd { position: fixed; left: 50%; bottom: calc(76px + env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 30; font: inherit; font-weight: 700; font-size: 14px;
+  padding: 11px 18px; border: 0; border-radius: 999px; background: var(--ink); color: var(--surface); box-shadow: 0 8px 24px -8px rgba(0, 0, 0, .4); cursor: pointer; }

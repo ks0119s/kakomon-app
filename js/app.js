@@ -1,5 +1,5 @@
 // 起動とページ切り替え
-import { S, loadCfg, connect, refresh } from './core.js';
+import { S, loadCfg, connect, refresh, loadFields, loadAnalysis } from './core.js';
 import { setupView, homeView, listView, examView, fileView } from './views-main.js';
 import { mockView, claudeView, uploadView, settingsView } from './views-more.js';
 import { $, $$, toast } from './ui.js';
@@ -62,13 +62,19 @@ window.addEventListener('hashchange', () => {
 // 以前の版の大問タイマーが残っていれば消す
 try { localStorage.removeItem('kk-qtimer'); } catch { /* ignore */ }
 
-// スマホでは表を縦積みにするので、各セルに見出しを付ける
+// スマホでは表を縦積みにするので、各セルに見出しを付ける（変更が続いても1フレームに1回だけ）
+let labelQueued = false;
 new MutationObserver(() => {
-  for (const c of $$('.stack td:not([data-l])')) {
-    let i = 0, p = c;
-    while ((p = p.previousElementSibling)) i += p.colSpan;
-    c.dataset.l = c.closest('table').rows[0].cells[i]?.textContent || '';
-  }
+  if (labelQueued) return;
+  labelQueued = true;
+  requestAnimationFrame(() => {
+    labelQueued = false;
+    for (const c of $$('.stack td:not([data-l])')) {
+      let i = 0, p = c;
+      while ((p = p.previousElementSibling)) i += p.colSpan;
+      c.dataset.l = c.closest('table').rows[0].cells[i]?.textContent || '';
+    }
+  });
 }).observe(document.body, { childList: true, subtree: true });
 
 $('#sync').onclick = async () => {
@@ -88,10 +94,25 @@ window.addEventListener('beforeunload', e => {
   if (S.store?.dirty) { S.store.save(); e.preventDefault(); e.returnValue = ''; }
 });
 
+// 新しい版が出たら知らせる（押すと再読み込み）
+function showUpdate() {
+  if (document.getElementById('upd')) return;
+  const b = document.createElement('button');
+  b.id = 'upd'; b.type = 'button'; b.textContent = '新しい版があります。押して更新';
+  b.onclick = () => { if (S.store?.dirty) S.store.save().finally(() => location.reload()); else location.reload(); };
+  document.body.appendChild(b);
+}
+if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
+  navigator.serviceWorker.register('sw.js').catch(() => {});
+  navigator.serviceWorker.addEventListener('message', e => { if (e.data?.type === 'updated') showUpdate(); });
+}
+
 loadCfg();
 if (S.cfg.token) {
   connect();
   render();
+  // 通信を待たずに、手元に保存してある分野・分析で画面を整える
+  Promise.all([loadFields(), loadAnalysis()]).then(() => S.rerender()).catch(() => {});
   refresh().catch(e => {
     if (e.status === 401) { S.authError = true; location.hash = '#/setup'; return; }
     toast('GitHubから読み込めません：' + e.message, 5000);

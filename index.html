@@ -14,9 +14,25 @@
 <meta name="apple-mobile-web-app-title" content="過去問">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@500;700;800&display=swap">
-<link rel="stylesheet" href="lib/katex/katex.min.css">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@500;700;800&display=swap" media="print" onload="this.media='all'">
 <link rel="stylesheet" href="style.css">
+<link rel="modulepreload" href="js/app.js">
+<link rel="modulepreload" href="js/core.js">
+<link rel="modulepreload" href="js/gh.js">
+<link rel="modulepreload" href="js/store.js">
+<link rel="modulepreload" href="js/catalog.js">
+<link rel="modulepreload" href="js/ui.js">
+<link rel="modulepreload" href="js/naming.js">
+<link rel="modulepreload" href="js/analysis.js">
+<link rel="modulepreload" href="js/charts.js">
+<link rel="modulepreload" href="js/views-main.js">
+<link rel="modulepreload" href="js/views-more.js">
+<link rel="modulepreload" href="js/views-subject.js">
+<link rel="modulepreload" href="js/claude.js">
+<link rel="modulepreload" href="js/claudemd.js">
+<link rel="modulepreload" href="js/md.js">
+<link rel="modulepreload" href="js/libs.js">
+<link rel="modulepreload" href="js/pdfview.js">
 </head>
 <body>
 <header class="top">
@@ -40,10 +56,6 @@
 </nav>
 <div id="toast" role="status" aria-live="polite"></div>
 <dialog id="dlg"></dialog>
-<script src="lib/pdf.min.js"></script>
-<script src="lib/marked.min.js"></script>
-<script src="lib/purify.min.js"></script>
-<script src="lib/katex/katex.min.js"></script>
 <script type="module" src="js/app.js"></script>
 </body>
 </html>

@@ -5,9 +5,10 @@ export class PdfViewer {
   constructor(el) {
     this.el = el;
     this.zoom = 1;
-    this.io = new IntersectionObserver(es => es.forEach(e => e.isIntersecting && this.draw(e.target)), {
-      root: null, rootMargin: '600px 0px',
+    this.io = new IntersectionObserver(es => es.forEach(e => e.isIntersecting && this.enqueue(e.target)), {
+      root: null, rootMargin: '300px 0px',
     });
+    this.queue = []; this.running = 0;
     this.onResize = () => { clearTimeout(this.rt); this.rt = setTimeout(() => this.layout(), 200); };
     window.addEventListener('resize', this.onResize);
   }
@@ -53,6 +54,21 @@ export class PdfViewer {
     return this.zoom;
   }
 
+  // 一度に描くのは2ページまで（iPad で固まらないように）。見えている順に描く
+  enqueue(p) {
+    if (!this.queue.includes(p)) this.queue.push(p);
+    this.pump();
+  }
+
+  pump() {
+    while (this.running < 2 && this.queue.length) {
+      const p = this.queue.shift();
+      if (!p.isConnected) continue;
+      this.running++;
+      this.draw(p).finally(() => { this.running--; this.pump(); });
+    }
+  }
+
   async draw(p) {
     const w = this.width();
     const key = String(Math.round(w));
@@ -84,6 +100,7 @@ export class PdfViewer {
   }
 
   destroy() {
+    this.queue = [];
     this.io.disconnect();
     window.removeEventListener('resize', this.onResize);
     this.doc?.destroy();

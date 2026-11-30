@@ -6,6 +6,7 @@ import { examKey, examTitle, splitKey, answerDir, answerType, ANSWER_TYPES, subj
 import { esc, toast, dialog, confirmBox, today, md, uid, pct, kb, ext, baseName, saveBytes, shrinkImage, stamp } from './ui.js';
 import { PdfViewer } from './pdfview.js';
 import { renderMarkdown } from './md.js';
+import { loadLib } from './libs.js';
 import { claudeMd } from './claudemd.js';
 import { claudeJobDialog, uploadAnswers } from './views-more.js';
 import { subjStats, yearStrip, recommend, subjHref, qSection, qDialog } from './views-subject.js';
@@ -432,6 +433,8 @@ export function fileView(el, path) {
       if (!body.isConnected) return;
       if (isPdf) {
         body.innerHTML = '';
+        await loadLib('pdf');
+        if (!body.isConnected) return;
         viewer = new PdfViewer(body);
         await viewer.open(bytes);
       } else if (isImg) {
@@ -439,6 +442,7 @@ export function fileView(el, path) {
         body.innerHTML = `<img src="${url}" alt="${esc(baseName(path))}">`;
       } else if (isText) {
         const text = new TextDecoder().decode(bytes);
+        if (e === 'md') await loadLib('md');
         body.innerHTML = e === 'md' ? `<article class="md">${renderMarkdown(text)}</article>` : `<pre class="pre">${esc(text)}</pre>`;
       } else {
         body.innerHTML = '<p class="pad">この形式は表示できません。「保存」で端末に保存してください。</p>';

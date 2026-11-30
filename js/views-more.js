@@ -5,7 +5,6 @@ import { b64FromBytes } from './gh.js';
 import { examKey, examTitle, splitKey, answerDir, answerType, ANSWER_TYPES, SUBJECTS, REQ_DIR } from './catalog.js';
 import { esc, toast, dialog, confirmBox, today, md, uid, pct, ext, baseName, copyText, shrinkImage, stamp, nowText } from './ui.js';
 import { buildAnswerJob, buildGradeJob, buildMockJob, buildFreeJob, requestFile, requestPath, parseRequest, claudePrompt, apiSystem, callClaude, MODELS } from './claude.js';
-import { renderMarkdown } from './md.js';
 import { claudeMd } from './claudemd.js';
 import { href } from './views-main.js';
 import { RESULT } from './store.js';

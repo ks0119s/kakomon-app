@@ -533,6 +533,7 @@ export function settingsView(el) {
     <form id="sf" class="form">
       <h2>リポジトリ</h2>
       <p>${esc(c.repo)}（${esc(c.branch)}）　<a href="#/setup">接続をやり直す</a></p>
+      <label>前期試験の日（ホームのカウントダウン）<input type="date" name="examDate" value="${esc(c.examDate || '')}"></label>
       <label>メインの大学<select name="mainUniv">${[...new Set([c.mainUniv, ...S.cat.univs])].map(u => `<option${u === c.mainUniv ? ' selected' : ''}>${esc(u)}</option>`).join('')}</select></label>
       <h2>制限時間（分）</h2>
       <div class="limits">${subs.map(s => `<label>${esc(s)}<input type="number" name="lim_${esc(s)}" value="${limitFor(s)}"></label>`).join('')}</div>
@@ -556,6 +557,7 @@ export function settingsView(el) {
     e.preventDefault();
     const fd = new FormData(e.target);
     c.mainUniv = fd.get('mainUniv');
+    c.examDate = fd.get('examDate');
     for (const s of subs) if (fd.get('lim_' + s)) c.limits[s] = +fd.get('lim_' + s);
     c.apiKey = fd.get('apiKey').trim();
     c.model = fd.get('model');

@@ -30,6 +30,7 @@ export const limitFor = subject => +S.cfg.limits[subject] || 90;
 export function connect() {
   S.gh = new GitHub(S.cfg);
   S.store = new Store(S.gh, showSync);
+  S.store.onAuthError = () => { if (!S.authError) { S.authError = true; location.hash = '#/setup'; } };
   try { S.files = JSON.parse(localStorage.getItem(TREE)) || []; } catch { S.files = []; }
   rebuild();
   showSync(S.store.state);
@@ -50,6 +51,7 @@ export async function refresh() {
     showSync(S.store.state);
   } catch (e) {
     showSync('error', e);
+    if (e.status === 401 && !S.authError) { S.authError = true; location.hash = '#/setup'; }
     throw e;
   }
 }

@@ -73,8 +73,11 @@ new MutationObserver(() => {
 
 $('#sync').onclick = async () => {
   if (!S.store) return;
-  if (S.store.state === 'error' || S.store.state === 'dirty') return S.store.save();
-  try { await refresh(); toast('最新の状態にしました'); } catch (e) { toast('更新できません：' + e.message); }
+  try {
+    if (S.store.dirty) await S.store.save();
+    await refresh();
+    toast('最新の状態にしました');
+  } catch (e) { toast('更新できません：' + e.message); }
 };
 
 // 閉じる前に未保存があれば保存
@@ -89,7 +92,10 @@ loadCfg();
 if (S.cfg.token) {
   connect();
   render();
-  refresh().catch(e => toast('GitHubから読み込めません：' + e.message, 5000));
+  refresh().catch(e => {
+    if (e.status === 401) { S.authError = true; location.hash = '#/setup'; return; }
+    toast('GitHubから読み込めません：' + e.message, 5000);
+  });
 } else {
   render();
 }

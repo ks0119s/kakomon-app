@@ -108,6 +108,7 @@ export class Store {
     } catch (e) {
       this.persist();
       this.setState('error', e);
+      if (e.status === 401) this.onAuthError?.();
     } finally {
       this.saving = false;
       if (this.again) { this.again = false; this.scheduleSave(300); }

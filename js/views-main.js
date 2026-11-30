@@ -18,12 +18,12 @@ export function setupView(el) {
   const c = S.cfg;
   el.innerHTML = `
   <section class="narrow">
-    <h1>はじめに</h1>
-    <p>過去問PDFが入っている非公開リポジトリに接続します。トークンはこの端末のブラウザにだけ保存されます。</p>
+    <h1>${S.authError ? 'トークンを入れ直す' : 'はじめに'}</h1>
+    ${S.authError ? `<p class="notice">GitHubのトークンが期限切れか、使えなくなっています。新しいトークンを作って貼ってください。まだ送れていない記録は、この端末に残っています。</p>` : '<p>過去問PDFが入っている非公開リポジトリに接続します。トークンはこの端末のブラウザにだけ保存されます。</p>'}
     <form id="f" class="form">
       <label>リポジトリ<input name="repo" required value="${esc(c.repo)}" placeholder="ユーザー名/リポジトリ名" autocapitalize="off" autocomplete="off"></label>
       <label>ブランチ<input name="branch" required value="${esc(c.branch)}" autocapitalize="off"></label>
-      <label>GitHubトークン（github_pat_…）<input name="token" type="password" required value="${esc(c.token)}" autocomplete="off"></label>
+      <label>GitHubトークン（github_pat_…）<input name="token" type="password" required value="${S.authError ? '' : esc(c.token)}" autocomplete="off"></label>
       <label class="check"><input type="checkbox" name="md" checked> Claude用の説明書（CLAUDE.md）がなければ作る</label>
       <button class="btn primary wide">接続する</button>
       <p id="msg" class="msg"></p>
@@ -31,6 +31,7 @@ export function setupView(el) {
     <details class="help"><summary>トークンの作り方</summary>
       <ol>
         <li>GitHub 右上のアイコン → Settings → Developer settings → Personal access tokens → Fine-grained tokens → Generate new token</li>
+        <li>Expiration（有効期限）は「No expiration」を選ぶ。期限がなくなり、作り直さずに済みます</li>
         <li>Repository access：Only select repositories で過去問のリポジトリを選ぶ</li>
         <li>Repository permissions → Contents を「Read and write」にする</li>
         <li>Generate token を押し、表示された文字列をここに貼る</li>
@@ -47,9 +48,12 @@ export function setupView(el) {
       const gh = new GitHub(cfg);
       const info = await gh.repoInfo();
       if (!info.permissions?.push) throw new Error('トークンに書き込み権限がありません（Contents: Read and write にしてください）');
+      // 別のリポジトリにつなぎ直すときだけ、この端末の記録を消す（トークンの更新なら未送信の記録を残す）
+      const same = cfg.repo === S.cfg.repo && cfg.branch === S.cfg.branch;
       Object.assign(S.cfg, cfg);
       saveCfg();
-      localStorage.removeItem('kk-data'); localStorage.removeItem('kk-data-sha'); localStorage.removeItem('kk-dirty'); localStorage.removeItem('kk-tree');
+      S.authError = false;
+      if (!same) for (const k of ['kk-data', 'kk-data-sha', 'kk-dirty', 'kk-tree']) localStorage.removeItem(k);
       connect();
       msg.textContent = 'ファイル一覧を読み込み中…';
       await refresh();
@@ -365,8 +369,9 @@ export function examView(el, key) {
     });
     el.querySelector('#rvmsg').textContent = '保存しました。';
   };
-  rv.oninput = () => { clearTimeout(timer); timer = setTimeout(saveReview, 700); };
-  rv.onchange = e => { if (e.target.type === 'checkbox' || e.target.type === 'date') { clearTimeout(timer); saveReview(); S.rerender(true); } };
+  let pending = false;
+  rv.oninput = () => { pending = true; clearTimeout(timer); timer = setTimeout(() => { pending = false; saveReview(); }, 700); };
+  rv.onchange = e => { if (e.target.type === 'checkbox' || e.target.type === 'date') { clearTimeout(timer); pending = false; saveReview(); S.rerender(true); } };
   rv.onsubmit = e => e.preventDefault();
 
   el.querySelector('#up').onsubmit = async e => {
@@ -385,7 +390,8 @@ export function examView(el, key) {
       btn.disabled = false; btn.textContent = 'GitHubにアップロード';
     }
   };
-  return () => clearTimeout(timer);
+  // 画面を離れるときは、入力途中のメモをすぐ保存する
+  return () => { clearTimeout(timer); if (pending && rv.isConnected) saveReview(); };
 }
 
 export async function download(path) {

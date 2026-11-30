@@ -1,5 +1,5 @@
 // 起動を速くするためのキャッシュ（アプリ本体だけ。GitHub や Claude への通信には触らない）
-const VER = 'kk-v2';
+const VER = 'kk-v3';
 const SHELL = ['./', 'index.html', 'style.css', 'manifest.webmanifest', 'icon.svg'];
 const isLib = u => /\/lib\//.test(u.pathname);
 
@@ -38,7 +38,7 @@ self.addEventListener('fetch', e => {
     // ライブラリとフォントは変わらないので、あればそのまま返す
     if (hit && (isLib(u) || font)) return hit;
     // それ以外は「まず手元を返し、裏で最新を取る」
-    const net = fetch(r).then(async res => {
+    const net = fetch(r, own && !isLib(u) ? { cache: 'no-cache' } : undefined).then(async res => {
       if (res.ok || res.type === 'opaque') {
         const copy = res.clone();
         if (hit && res.ok) {

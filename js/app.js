@@ -106,6 +106,10 @@ function showUpdate() {
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
   navigator.serviceWorker.register('sw.js').catch(() => {});
   navigator.serviceWorker.addEventListener('message', e => { if (e.data?.type === 'updated') showUpdate(); });
+  // ホーム画面のアプリは開き直しても再読み込みされないことがあるので、前面に戻ったときにも新しい版を確かめる
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') navigator.serviceWorker.getRegistration().then(r => r?.update()).catch(() => {});
+  });
 }
 
 loadCfg();

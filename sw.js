@@ -1,5 +1,5 @@
 // 起動を速くするためのキャッシュ（アプリ本体だけ。GitHub や Claude への通信には触らない）
-const VER = 'kk-v1';
+const VER = 'kk-v2';
 const SHELL = ['./', 'index.html', 'style.css', 'manifest.webmanifest', 'icon.svg'];
 const isLib = u => /\/lib\//.test(u.pathname);
 
@@ -13,8 +13,10 @@ self.addEventListener('install', e => {
 
 self.addEventListener('activate', e => {
   e.waitUntil((async () => {
-    for (const k of await caches.keys()) if (k.startsWith('kk-v') && k !== VER) await caches.delete(k);
+    let replaced = false;
+    for (const k of await caches.keys()) if (k.startsWith('kk-v') && k !== VER) { await caches.delete(k); replaced = true; }
     await self.clients.claim();
+    if (replaced) await notify(); // 前の版から入れ替わったら「新しい版があります」を出す
   })());
 });
 

@@ -513,7 +513,7 @@ export function uploadView(el) {
     <form id="af" class="form">
       <label>過去問<select name="key">${S.cat.exams.map(e => `<option value="${esc(e.key)}">${esc(examTitle(e.key))}</option>`).join('')}</select></label>
       <div class="row">
-        <label>種類<select name="type">${ANSWER_TYPES.filter(t => t !== 'Claude解答' && t !== '採点').map(t => `<option>${t}</option>`).join('')}</select></label>
+        <label>種類<select name="type">${ANSWER_TYPES.filter(t => t !== 'Claude解答' && t !== '採点' && t !== '類題').map(t => `<option>${t}</option>`).join('')}</select></label>
         <label>大問<select name="q">${S.cat.exams[0] ? qOptions(S.cat.exams[0].key) : ''}</select></label>
       </div>
       <label>ファイル（PDF・写真・テキスト、複数可）<input type="file" name="file" multiple accept=".pdf,image/*,.md,.txt" required></label>

@@ -4,13 +4,14 @@ import { setupView, homeView, listView, examView, fileView } from './views-main.
 import { mockView, claudeView, uploadView, settingsView } from './views-more.js';
 import { $, $$, toast } from './ui.js';
 import { subjectView } from './views-subject.js';
+import { problemView } from './views-problem.js';
 import { disposeCharts } from './charts.js';
 
 const ROUTES = {
   '': homeView, list: listView, exam: examView, file: fileView, mock: mockView,
-  claude: claudeView, upload: uploadView, settings: settingsView, setup: setupView, subject: subjectView,
+  claude: claudeView, upload: uploadView, settings: settingsView, setup: setupView, subject: subjectView, q: problemView,
 };
-const NAV = { '': '', subject: '', list: 'list', exam: '-', file: '-', mock: 'mock', claude: 'claude', upload: 'list', settings: 'settings', setup: 'settings' };
+const NAV = { '': '', subject: '', list: 'list', exam: '-', file: '-', mock: 'mock', claude: 'claude', upload: 'list', settings: 'settings', setup: 'settings', q: '-' };
 
 let cleanup = null;
 

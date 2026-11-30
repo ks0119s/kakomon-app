@@ -65,10 +65,10 @@ function qMatrix(univ, subject, qn, isMath) {
     const n = i + 1, f = isMath ? fieldOf(e.key, n) : '', last = S.store.qLast(e.key, n);
     if (f) present.add(f);
     const b = isMath ? briefOf(e.key, n) : null;
-    const tip = b ? `${b.topic}（${S.analysis.names[b.ess]?.name || ''}・難度${b.nando}）` : '';
+    const tip = b ? `${b.topic}（${S.analysis.names[b.ess]?.name || ''}・${b.level.label}）` : '';
     return `<td><button type="button" class="qc${f ? ' has-f' : ''}${last ? ' r-' + last.result : ''}" data-k="${esc(e.key)}" data-n="${n}" data-f="${esc(f)}"
-      style="${f ? `--fc:${fieldVar(f)}` : ''}" title="${esc(tip)}" aria-label="${e.year}年 第${n}問 ${esc(f)}${b ? ` 難度${b.nando}` : ''} ${last ? RESULT[last.result]?.label || '' : '未演習'}">
-      ${f ? `<span class="qf">${esc(fieldShort(f))}</span>` : ''}${b ? `<span class="qn" aria-hidden="true">${nandoDots(b.nando)}</span>` : ''}<span class="qr">${last ? RESULT[last.result]?.mark || '・' : ''}</span></button></td>`;
+      style="${f ? `--fc:${fieldVar(f)}` : ''}" title="${esc(tip)}" aria-label="${e.year}年 第${n}問 ${esc(f)}${b ? ` ${b.level.label}` : ''} ${last ? RESULT[last.result]?.label || '' : '未演習'}">
+      ${f ? `<span class="qf">${esc(fieldShort(f))}</span>` : ''}${b ? `<span class="qn" aria-hidden="true">${nandoDots(b.level.v, b.level.max)}</span>` : ''}<span class="qr">${last ? RESULT[last.result]?.mark || '・' : ''}</span></button></td>`;
   }).join('')}</tr>`).join('');
   const chips = isMath && present.size ? `<div class="fchips" role="group" aria-label="分野で絞り込み">
       <button type="button" class="fchip on" data-ff="">すべて</button>
@@ -77,7 +77,7 @@ function qMatrix(univ, subject, qn, isMath) {
   return `${chips}<div class="scroll"><table class="qm">
     <thead><tr><th>年度</th>${Array.from({ length: qn }, (_, i) => `<th>第${i + 1}問</th>`).join('')}</tr></thead>
     <tbody>${rows}</tbody></table></div>
-    <p class="hint">マスを押すと、その大問の結果・時間・分野を記録できます。${isMath ? '点は難度（4が最難）。マスに触れると題材と本質が出ます。' : ''}${isMath && !present.size ? '分野は「Claudeに分類してもらう」か、記録のときに選べます。' : ''}</p>`;
+    <p class="hint">マスを押すと、その大問の結果・時間・分野を記録できます。${isMath ? '点は難易度（5段階）。大問を押すと、分析と類題のページへ進めます。' : ''}${isMath && !present.size ? '分野は「Claudeに分類してもらう」か、記録のときに選べます。' : ''}</p>`;
 }
 
 function fieldRows(univ, subject, qn) {
@@ -341,7 +341,7 @@ export async function qDialog(key, n) {
       close({ fd: new FormData(ev.target) });
     };
     d.querySelectorAll('[data-del]').forEach(b => { b.onclick = () => close({ del: b.dataset.del }); });
-    d.querySelectorAll('.ana-sim a').forEach(a => { a.onclick = () => close(null); });
+    d.querySelectorAll('[data-goq]').forEach(a => { a.onclick = () => close(null); });
     const cl = d.querySelector('[data-claude]');
     if (cl) cl.onclick = () => close({ claude: true });
   });
@@ -377,7 +377,7 @@ export function qSection(key) {
       const n = i + 1, f = isMath ? fieldOf(key, n) : '', last = S.store.qLast(key, n), cnt = S.store.qTries(key, n).length;
       const b = isMath ? briefOf(key, n) : null;
       return `<button type="button" class="qrow${last ? ' r-' + last.result : ''}${b ? ' has-ana' : ''}" data-q="${n}" style="${f ? `--fc:${fieldVar(f)}` : ''}">
-        <b>第${n}問</b>${b ? `<span class="qr-ana">${nandoDots(b.nando)}${essChip(b.ess, true)}<small>${esc(b.topic)}</small></span>` : ''}${f ? `<span class="qf-chip"><i class="chip-dot" style="background:${fieldVar(f)}"></i>${esc(f)}</span>` : isMath ? '<span class="qf-chip none">分野未設定</span>' : ''}
+        <b>第${n}問</b>${b ? `<span class="qr-ana">${nandoDots(b.level.v, b.level.max)}${essChip(b.ess, true)}<small>${esc(b.topic)}</small></span>` : ''}${f ? `<span class="qf-chip"><i class="chip-dot" style="background:${fieldVar(f)}"></i>${esc(f)}</span>` : isMath ? '<span class="qf-chip none">分野未設定</span>' : ''}
         <span class="qr-mark">${last ? `${RESULT[last.result]?.mark || '・'} ${RESULT[last.result]?.label || ''}` : '未演習'}</span>
         <span class="qr-meta">${last ? `${md(last.date)}${last.minutes ? `・${esc(last.minutes)}分` : ''}${cnt > 1 ? `・${cnt}回目` : ''}` : ''}</span></button>`;
     }).join('')}</div>

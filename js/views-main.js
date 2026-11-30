@@ -319,7 +319,7 @@ export function examView(el, key) {
       <span class="acts">${fileButtons(f)}<button class="btn" data-rm="${esc(f.path)}">削除</button></span></li>`).join('')}</ul>` : '<p class="muted">まだありません。答案の写真・PDFや模範解答を集めておけます。</p>'}
     <form id="up" class="form upload">
       <div class="row">
-        <label>種類<select name="type">${ANSWER_TYPES.filter(t => t !== 'Claude解答' && t !== '採点').map(t => `<option>${t}</option>`).join('')}</select></label>
+        <label>種類<select name="type">${ANSWER_TYPES.filter(t => t !== 'Claude解答' && t !== '採点' && t !== '類題').map(t => `<option>${t}</option>`).join('')}</select></label>
         ${qnFor(univ, subject) ? `<label>大問<select name="q"><option value="">全体</option>${Array.from({ length: qnFor(univ, subject) }, (_, i) => `<option value="${i + 1}">第${i + 1}問</option>`).join('')}</select></label>` : ''}
       </div>
       <label>ファイル（PDF・写真・テキスト）<input type="file" name="file" multiple accept=".pdf,image/*,.md,.txt"></label>

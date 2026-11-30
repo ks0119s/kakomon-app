@@ -75,12 +75,20 @@ export class Store {
     this.scheduleSave();
   }
 
+  // つなぎ直したとき、古い接続の保存予定を止める（古いトークンで保存して 401 にならないように）
+  dispose() {
+    this.disposed = true;
+    clearTimeout(this.timer);
+  }
+
   scheduleSave(ms = 1200) {
+    if (this.disposed) return;
     clearTimeout(this.timer);
     this.timer = setTimeout(() => this.save(), ms);
   }
 
   async save() {
+    if (this.disposed) return;
     if (this.saving) { this.again = true; return; }
     this.saving = true;
     this.setState('saving');
@@ -103,9 +111,11 @@ export class Store {
           throw e;
         }
       }
+      if (this.disposed) return;
       this.persist();
       this.setState(this.dirty ? 'dirty' : 'saved');
     } catch (e) {
+      if (this.disposed) return;
       this.persist();
       this.setState('error', e);
       if (e.status === 401) this.onAuthError?.();

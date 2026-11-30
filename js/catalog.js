@@ -83,7 +83,7 @@ export function buildCatalog(files, mainUniv) {
 }
 
 // 答案ファイル名の先頭から種類を判定
-export const ANSWER_TYPES = ['自分の答案', '模範解答', '解説', 'Claude解答', '採点', 'その他'];
+export const ANSWER_TYPES = ['自分の答案', '模範解答', '解説', 'Claude解答', '採点', '類題', 'その他'];
 export function answerType(path) {
   const n = path.split('/').pop();
   return ANSWER_TYPES.find(t => n.startsWith(t)) || 'その他';

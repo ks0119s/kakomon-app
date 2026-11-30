@@ -4,7 +4,7 @@ import { Store } from './store.js';
 import { buildCatalog, normalizeField } from './catalog.js';
 import { $ } from './ui.js';
 
-export const S = { cfg: {}, gh: null, store: null, files: [], cat: null, fields: {}, analysis: { byQ: new Map(), all: [], names: {} }, rerender: () => {} };
+export const S = { cfg: {}, gh: null, store: null, files: [], cat: null, fields: {}, analysis: { byQ: new Map(), byUid: new Map(), all: [], names: {}, groups: [], ver: 0 }, rerender: () => {} };
 export const FIELDS_PATH = 'kakomon-data/fields.json';
 
 const CFG = 'kk-cfg';
@@ -28,6 +28,7 @@ export function saveCfg() {
 export const limitFor = subject => +S.cfg.limits[subject] || 90;
 
 export function connect() {
+  S.store?.dispose();
   S.gh = new GitHub(S.cfg);
   S.store = new Store(S.gh, showSync);
   S.store.onAuthError = () => { if (!S.authError) { S.authError = true; location.hash = '#/setup'; } };
@@ -70,24 +71,30 @@ export async function loadFields() {
   } catch { S.fields = {}; }
 }
 
-// Claude が作った問題分析（<大学>/<科目>/分析データ/data.json と 本質分類.md）。
-// 1問ごとに 分野・難(1〜4)・本質（主・副）・本質文・最初の一手などが入っている。
+// Claude が作った問題分析（<大学>/<科目>/分析データ/ の data.json・類題カード.json・本質分類.md）。
+// data.json：1問ごとの 分野・本質（主・副）・本質文・最初の一手・題材タグ・決め手タグ など
+// 類題カード.json：構造・設定・特徴A〜D・検索語・一般化・指標（手止まり・計算量など）と、類題の組
 export async function loadAnalysis() {
-  const a = { byQ: new Map(), all: [], names: {} };
+  const a = { byQ: new Map(), byUid: new Map(), all: [], names: {}, groups: [], ver: Date.now() };
   for (const f of S.files.filter(x => /\/分析データ\/data\.json$/.test(x.path))) {
     const dir = f.path.slice(0, f.path.lastIndexOf('/'));
     const [univ, subject] = f.path.split('/');
     try {
       const raw = JSON.parse(await getText(f));
+      let cards = { problems: {}, 組: [] };
+      const cf = fileAt(`${dir}/類題カード.json`);
+      if (cf) { try { cards = JSON.parse(await getText(cf)); } catch { /* 壊れていれば無視 */ } }
       for (const v of Object.values(raw)) {
         const m = /^(\d+)-(\d+)(.*)$/.exec(v.id || '');
         if (!m) continue;
-        const it = { ...v, key: `${univ}|${subject}|${+m[1]}`, n: +m[2], sub: m[3] };
+        const it = { ...v, univ, subject, key: `${univ}|${subject}|${+m[1]}`, n: +m[2], sub: m[3], uid: `${univ}|${subject}|${v.id}`, card: cards.problems?.[v.id] || null };
         const k = `${it.key}#${it.n}`;
         if (!a.byQ.has(k)) a.byQ.set(k, []);
         a.byQ.get(k).push(it);
+        a.byUid.set(it.uid, it);
         a.all.push(it);
       }
+      for (const g of cards.組 || []) a.groups.push({ ...g, uids: (g.ids || []).map(id => `${univ}|${subject}|${id}`) });
       const cls = fileAt(`${dir}/本質分類.md`);
       if (cls) for (const line of (await getText(cls)).split('\n')) {
         const p = line.split('|').map(x => x.trim());
@@ -96,6 +103,7 @@ export async function loadAnalysis() {
     } catch { /* 読めなければ無視 */ }
   }
   S.analysis = a;
+  import('./analysis.js').then(m => m.warmIndex()).catch(() => {});
 }
 export const analysisOf = (key, n) => S.analysis.byQ.get(`${key}#${n}`) || [];
 

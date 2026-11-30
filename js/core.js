@@ -74,15 +74,6 @@ export const qnFor = (univ, subject) => {
 export const targetFor = (univ, subject) => +(S.store?.subj(univ, subject).target) || 60;
 export const fieldOf = (key, n) => S.store.data.exams[key]?.qs?.[n]?.field || S.fields[key]?.[n - 1] || '';
 
-// 大問タイマー（どの画面にいても動き続ける。端末ごと）
-const QT = 'kk-qtimer';
-export function getQTimer() { try { return JSON.parse(localStorage.getItem(QT)); } catch { return null; } }
-export function startQTimer(key, n, limit) {
-  try { localStorage.setItem(QT, JSON.stringify({ key, n, limit, start: Date.now() })); } catch { /* ignore */ }
-  S.onTimer?.();
-}
-export function clearQTimer() { try { localStorage.removeItem(QT); } catch { /* ignore */ } S.onTimer?.(); }
-
 export function upsertFile(f) {
   const i = S.files.findIndex(x => x.path === f.path);
   if (i >= 0) S.files[i] = f; else S.files.push(f);

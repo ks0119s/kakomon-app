@@ -1,11 +1,10 @@
 // 起動とページ切り替え
-import { S, loadCfg, connect, refresh, getQTimer, clearQTimer } from './core.js';
+import { S, loadCfg, connect, refresh } from './core.js';
 import { setupView, homeView, listView, examView, fileView } from './views-main.js';
 import { mockView, claudeView, uploadView, settingsView } from './views-more.js';
-import { $, $$, toast, esc, confirmBox } from './ui.js';
-import { subjectView, qDialog } from './views-subject.js';
+import { $, $$, toast } from './ui.js';
+import { subjectView } from './views-subject.js';
 import { disposeCharts } from './charts.js';
-import { splitKey } from './catalog.js';
 
 const ROUTES = {
   '': homeView, list: listView, exam: examView, file: fileView, mock: mockView,
@@ -60,35 +59,8 @@ window.addEventListener('hashchange', () => {
   window.scrollTo(0, 0);
 });
 
-// 大問タイマー（画面の右下に常に表示）
-const pill = $('#qtimer');
-let pillKey = '';
-const mmss = ms => `${Math.floor(ms / 60000)}:${String(Math.floor(ms / 1000) % 60).padStart(2, '0')}`;
-function drawTimer() {
-  const tm = getQTimer();
-  if (!tm) { pill.hidden = true; pillKey = ''; return; }
-  const id = `${tm.key}#${tm.n}#${tm.start}`;
-  if (id !== pillKey) {
-    pillKey = id;
-    const k = splitKey(tm.key);
-    pill.innerHTML = `<span class="qt-t">${esc(k.subject)} ${k.year ?? ''} 第${tm.n}問</span><b></b><span class="qt-l">/ ${tm.limit}:00</span>
-      <button type="button" data-qt="rec">記録</button><button type="button" class="x" data-qt="x" aria-label="タイマーを止める">×</button>`;
-  }
-  pill.hidden = false;
-  const ms = Date.now() - tm.start;
-  const b = pill.querySelector('b');
-  b.textContent = mmss(ms);
-  b.classList.toggle('over', ms > tm.limit * 60000);
-}
-S.onTimer = drawTimer;
-setInterval(drawTimer, 1000);
-pill.onclick = async e => {
-  const t = e.target.closest('[data-qt]');
-  const tm = getQTimer();
-  if (!t || !tm) return;
-  if (t.dataset.qt === 'rec') return qDialog(tm.key, +tm.n, { minutes: Math.max(1, Math.round((Date.now() - tm.start) / 60000)) });
-  if (await confirmBox('タイマーを止めますか？（記録はしません）', '止める')) clearQTimer();
-};
+// 以前の版の大問タイマーが残っていれば消す
+try { localStorage.removeItem('kk-qtimer'); } catch { /* ignore */ }
 
 // スマホでは表を縦積みにするので、各セルに見出しを付ける
 new MutationObserver(() => {
@@ -114,7 +86,6 @@ window.addEventListener('beforeunload', e => {
 });
 
 loadCfg();
-drawTimer();
 if (S.cfg.token) {
   connect();
   render();

@@ -403,21 +403,6 @@ main > section.mock-items { background: none; box-shadow: none; padding: 0; }
 .fin-l { font-weight: 700; font-size: 14px; }
 @media (max-width: 520px) { .fin-item { grid-template-columns: 1fr auto 1fr auto 1fr; } .fin-l { grid-column: 1 / -1; } }
 
-/* ---------- 大問タイマー ---------- */
-#qtimer {
-  position: fixed; right: max(14px, env(safe-area-inset-right)); bottom: calc(66px + env(safe-area-inset-bottom)); z-index: 30;
-  display: flex; align-items: center; gap: 10px; padding: 8px 8px 8px 16px; border-radius: 999px; background: var(--ink); color: var(--surface);
-  box-shadow: 0 12px 32px -10px rgba(0, 0, 0, .45); max-width: calc(100vw - 28px);
-}
-#qtimer[hidden] { display: none; }
-@media (min-width: 761px) { #qtimer { bottom: 22px; } }
-.qt-t { font-size: 13px; font-weight: 700; opacity: .85; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-#qtimer b { font: 800 22px/1 var(--num); font-variant-numeric: tabular-nums; }
-#qtimer b.over { color: #ff9a9a; }
-.qt-l { font: 600 12px var(--num); opacity: .7; white-space: nowrap; }
-#qtimer button { font: inherit; font-size: 14px; font-weight: 800; min-height: 36px; padding: 4px 14px; border-radius: 999px; border: 0; cursor: pointer; background: var(--surface); color: var(--ink); }
-#qtimer button.x { background: transparent; color: var(--surface); padding: 4px 10px; }
-
 /* ---------- ダイアログ・お知らせ ---------- */
 dialog#dlg { border: 0; padding: 0; width: min(580px, calc(100vw - 20px)); max-height: calc(100dvh - 32px); color: var(--ink); background: var(--surface); border-radius: 22px; box-shadow: 0 30px 80px -20px rgba(0, 0, 0, .5); }
 dialog#dlg::backdrop { background: rgba(12, 17, 26, .45); backdrop-filter: blur(2px); }
@@ -442,4 +427,4 @@ dialog#dlg::backdrop { background: rgba(12, 17, 26, .45); backdrop-filter: blur(
 }
 #toast.show { opacity: 1; transform: translate(-50%, 0); }
 @media (prefers-reduced-motion: reduce) { #toast, .scard, .qc { transition: none; } .scard:hover { transform: none; } }
-@media print { .top, .tabbar, .viewer-bar, #toast, #qtimer { display: none; } }
+@media print { .top, .tabbar, .viewer-bar, #toast { display: none; } }

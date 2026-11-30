@@ -1,5 +1,5 @@
 // 教科ごとのページ（数学は大問・分野まで作り込み）と、大問の記録ダイアログ
-import { S, qnFor, targetFor, fieldOf, startQTimer, getQTimer, clearQTimer, limitFor } from './core.js';
+import { S, qnFor, targetFor, fieldOf, limitFor } from './core.js';
 import { examTitle, splitKey, subjectColor, MATH_FIELDS, fieldShort, fieldVar } from './catalog.js';
 import { STATUS_LABEL, RESULT } from './store.js';
 import { esc, toast, dialog, confirmBox, today, md, uid, pct } from './ui.js';
@@ -155,7 +155,7 @@ export function subjectView(el, arg) {
       <div class="sec-head"><h2>次に解く1題</h2><p>苦手な分野と新しい年度を優先して選んでいます。</p></div>
       ${recs.length ? `<div class="recs">${recs.map(c => `<button type="button" class="rec" data-k="${esc(c.e.key)}" data-n="${c.n}" style="${c.f ? `--fc:${fieldVar(c.f)}` : ''}">
           <span class="rec-f">${c.f ? `<i class="chip-dot" style="background:${fieldVar(c.f)}"></i>${esc(c.f)}` : '分野未設定'}</span>
-          <b>${c.e.year}年 第${c.n}問</b><span class="rec-why">${esc(c.why)}</span><span class="rec-go">記録・タイマー</span></button>`).join('')}</div>`
+          <b>${c.e.year}年 第${c.n}問</b><span class="rec-why">${esc(c.why)}</span><span class="rec-go">記録する</span></button>`).join('')}</div>`
         : '<p class="muted">まだ解いていない大問がありません。</p>'}
     </section>
     <section>
@@ -306,28 +306,23 @@ function lastQMax(univ, subject) {
   return best?.max ?? '';
 }
 
-export async function qDialog(key, n, { minutes } = {}) {
+export async function qDialog(key, n) {
   const { univ, subject, year } = splitKey(key);
   const isMath = subject === '数学';
   const exam = S.cat.byKey.get(key);
   const field = fieldOf(key, n);
   const tries = S.store.qTries(key, n);
   const limit = qLimit(univ, subject);
-  const tm = getQTimer();
-  const running = tm && tm.key === key && +tm.n === +n;
   const v = await dialog(`<div class="qd" style="--sc:${subjectColor(subject)}">
     <div class="qd-head"><span>${esc(univ)} ${esc(subject)} ${year ?? ''}年</span><h2>第${n}問</h2></div>
-    <div class="row">
-      ${exam ? `<a class="btn" href="${href('file', exam.files[0].path)}">問題PDFを開く</a>` : ''}
-      <button type="button" class="btn${running ? '' : ' primary'}" data-t>${running ? 'タイマー計測中' : `タイマー開始（目標${limit}分）`}</button>
-    </div>
+    ${exam ? `<div class="row"><a class="btn" href="${href('file', exam.files[0].path)}">問題PDFを開く</a><span class="muted">目標 ${limit}分</span></div>` : ''}
     <form id="qf" class="form">
       ${isMath ? `<fieldset class="chips"><legend>分野</legend>${MATH_FIELDS.map(f => `<label class="chip"><input type="radio" name="field" value="${esc(f.name)}"${f.name === field ? ' checked' : ''}><span style="--fc:${fieldVar(f.name)}">${esc(f.name)}</span></label>`).join('')}</fieldset>` : ''}
       <fieldset class="seg"><legend>結果</legend>${Object.entries(RESULT).map(([k, r]) => `<label class="seg-i r-${k}"><input type="radio" name="result" value="${k}"><span><b>${r.mark}</b>${r.label}</span></label>`).join('')}</fieldset>
       <div class="row">
         <label>得点<input type="number" step="any" name="score" inputmode="decimal"></label>
         <label>配点<input type="number" step="any" name="max" inputmode="decimal" value="${esc(lastQMax(univ, subject))}"></label>
-        <label>時間（分）<input type="number" name="minutes" inputmode="numeric" value="${esc(minutes ?? '')}"></label>
+        <label>時間（分）<input type="number" name="minutes" inputmode="numeric"></label>
       </div>
       <label>日付<input type="date" name="date" value="${today()}"></label>
       <label>メモ<textarea name="memo" rows="2" placeholder="つまずいた所、使った解法"></textarea></label>
@@ -337,13 +332,6 @@ export async function qDialog(key, n, { minutes } = {}) {
       <span class="rm r-${esc(t.result)}">${RESULT[t.result]?.mark || '・'}</span><span>${esc(t.date)}${t.score !== '' && t.score != null ? `　${esc(t.score)}/${esc(t.max)}` : ''}${t.minutes ? `　${esc(t.minutes)}分` : ''}${t.memo ? `<small>${esc(t.memo)}</small>` : ''}</span>
       <button type="button" class="x" data-del="${esc(t.id)}" aria-label="この記録を削除">×</button></li>`).join('')}</ul></div>` : ''}
     ${exam ? '<button type="button" class="btn ghost" data-claude>Claudeにこの大問の解説を頼む</button>' : ''}</div>`, (d, close) => {
-    d.querySelector('[data-t]').onclick = ev => {
-      if (running) return;
-      startQTimer(key, n, limit);
-      ev.currentTarget.textContent = 'タイマー計測中';
-      ev.currentTarget.classList.remove('primary');
-      toast(`タイマー開始：第${n}問（目標${limit}分）`);
-    };
     d.querySelector('#qf').onsubmit = ev => {
       ev.preventDefault();
       close({ fd: new FormData(ev.target) });
@@ -368,7 +356,6 @@ export async function qDialog(key, n, { minutes } = {}) {
   S.store.addQTry(key, n, isMath && newField !== field ? newField : undefined, hasTry ? {
     id: uid(), date: fd.get('date') || today(), result, score: num('score'), max: num('max'), minutes: num('minutes'), memo: fd.get('memo').trim(),
   } : null);
-  if (hasTry && running) clearQTimer();
   toast(hasTry ? '記録しました' : '保存しました');
   S.rerender(true);
 }

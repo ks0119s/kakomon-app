@@ -71,6 +71,16 @@ export async function loadFields() {
   } catch { S.fields = {}; }
 }
 
+
+// 大学ごとに項目名が少し違う data.json（例：東京大は「決め手」「きっかけ→最初の一手」「答え」）を、一橋大の形にそろえる
+function fillAnalysisKeys(v) {
+  const o = { ...v };
+  if (!o.最初の一手 && o['きっかけ→最初の一手']) o.最初の一手 = o['きっかけ→最初の一手'];
+  if (!o.本質文 && o.決め手) o.本質文 = o.決め手;
+  if (!o.答形 && o.答え) o.答形 = /証明|示せ/.test(o.答え) ? '証明' : '値';
+  return o;
+}
+
 // Claude が作った問題分析（<大学>/<科目>/分析データ/ の data.json・類題カード.json・本質分類.md）。
 // data.json：1問ごとの 分野・本質（主・副）・本質文・最初の一手・題材タグ・決め手タグ など
 // 類題カード.json：構造・設定・特徴A〜D・検索語・一般化・指標（手止まり・計算量など）と、類題の組
@@ -84,7 +94,8 @@ export async function loadAnalysis() {
       let cards = { problems: {}, 組: [] };
       const cf = fileAt(`${dir}/類題カード.json`);
       if (cf) { try { cards = JSON.parse(await getText(cf)); } catch { /* 壊れていれば無視 */ } }
-      for (const v of Object.values(raw)) {
+      for (const v0 of Object.values(raw)) {
+        const v = fillAnalysisKeys(v0);
         const m = /^(\d+)-(\d+)(.*)$/.exec(v.id || '');
         if (!m) continue;
         const it = { ...v, univ, subject, key: `${univ}|${subject}|${+m[1]}`, n: +m[2], sub: m[3], uid: `${univ}|${subject}|${v.id}`, card: cards.problems?.[v.id] || null };
@@ -93,6 +104,11 @@ export async function loadAnalysis() {
         a.byQ.get(k).push(it);
         a.byUid.set(it.uid, it);
         a.all.push(it);
+      }
+      // 類題カードに書かれた他大学の類題（例：東京大の問題の「一橋の類題」）。Claude の類似度を、その組の下限点にする
+      for (const [id, c] of Object.entries(cards.problems || {})) for (const r of c.一橋の類題 || []) {
+        const m = /^(\d+)\[(\d+)([^\]]*)\]/.exec(r.問題 || '');
+        if (m && +r.類似度 >= 50) a.groups.push({ 関係: r.関係 || '題材が近い', 共通: '', floor: +r.類似度, uids: [`${univ}|${subject}|${id}`, `一橋大|数学|${m[1]}-${m[2]}${m[3]}`] });
       }
       for (const g of cards.組 || []) a.groups.push({ ...g, uids: (g.ids || []).map(id => `${univ}|${subject}|${id}`) });
       const cls = fileAt(`${dir}/本質分類.md`);
@@ -110,7 +126,13 @@ export const analysisOf = (key, n) => S.analysis.byQ.get(`${key}#${n}`) || [];
 // 大問数（教科ごとに設定。数学は5題が初期値）
 export const qnFor = (univ, subject) => {
   const v = S.store?.subj(univ, subject).qn;
-  return v != null ? +v : subject === '数学' ? 5 : 0;
+  if (v != null) return +v;
+  if (subject !== '数学') return 0;
+  // 設定がなければ、分析データの最大の大問番号（東京大は4、一橋大は5）。なければ5
+  const A = S.analysis;
+  if (!A) return 5;
+  if (!A.qnMax) { A.qnMax = {}; for (const x of A.all) { const k = `${x.univ}|${x.subject}`; A.qnMax[k] = Math.max(A.qnMax[k] || 0, x.n); } }
+  return A.qnMax[`${univ}|${subject}`] || 5;
 };
 export const targetFor = (univ, subject) => +(S.store?.subj(univ, subject).target) || 60;
 export const fieldOf = (key, n) => S.store.data.exams[key]?.qs?.[n]?.field || S.fields[key]?.[n - 1] || normalizeField(analysisOf(key, n)[0]?.分野);

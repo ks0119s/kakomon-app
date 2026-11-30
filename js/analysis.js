@@ -174,7 +174,7 @@ export function similarity(base, cand) {
   const parts = {};
   for (const k in W) { parts[k] = Math.min(1, c[k] / ix.scale[k]); score += W[k] * parts[k]; }
   const g = ix.curated.get(`${base.uid}\n${cand.uid}`);
-  if (g) score = Math.max(score, CURATED_FLOOR[g.関係] ?? score);
+  if (g) score = Math.max(score, g.floor ?? CURATED_FLOOR[g.関係] ?? score);
   score = Math.round(score);
   const star = Math.max(1, Math.min(5, 3 + Math.round(diffOf(cand) - diffOf(base))));
   return { it: cand, score, parts, curated: g || null, star, reasons: reasonsOf(base, cand) };

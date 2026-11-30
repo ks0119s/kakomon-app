@@ -1,4 +1,5 @@
-// 記録（演習記録・復習・模試）を非公開リポジトリの kakomon-data/records.json に同期する
+// 記録（演習記録・復習）を非公開リポジトリの kakomon-data/records.json に同期する
+// mocks は「過去問で模試を作る」機能の名残。読み込み・保存はそのまま通すが、アプリからは使わない（データを消さないため）。
 import { utf8ToB64 } from './gh.js';
 
 export const DATA_PATH = 'kakomon-data/records.json';
@@ -180,16 +181,6 @@ export class Store {
     this.touch();
   }
 
-  // ---- 模試 ----
-  mock(id) { return this.data.mocks.find(m => m.id === id && !m.deleted); }
-  mocks() { return this.data.mocks.filter(m => !m.deleted); }
-
-  putMock(m) {
-    m.updatedAt = Date.now();
-    const i = this.data.mocks.findIndex(x => x.id === m.id);
-    if (i >= 0) this.data.mocks[i] = m; else this.data.mocks.unshift(m);
-    this.touch();
-  }
 }
 
 export const STATUS_LABEL = { todo: '未着手', plan: '予定', part: '一部演習', done: '演習済', redo: 'やり直し' };

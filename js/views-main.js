@@ -121,7 +121,6 @@ export function homeView(el) {
   const upcoming = Object.entries(S.store.data.exams)
     .filter(([k, r]) => S.cat.byKey.has(k) && !r.redo && r.nextDate > t)
     .sort((a, b) => a[1].nextDate.localeCompare(b[1].nextDate)).slice(0, 4).map(([k]) => k);
-  const running = S.store.mocks().filter(m => m.status !== 'done');
   const subs = S.cat.univs.filter(u => u !== main);
   const mainSubjects = S.cat.subjectsByUniv.get(main) || [];
   const exam = S.cfg.examDate ? new Date(S.cfg.examDate + 'T00:00:00') : null;
@@ -143,8 +142,7 @@ export function homeView(el) {
   <section class="cols">
     <div>
       <div class="sec-head"><h2>今日やること</h2></div>
-      ${running.length ? `<ul class="rows">${running.map(m => `<li><a class="row-link" href="${href('mock', m.id)}"><i class="sdot mockdot"></i><span class="t">${esc(m.title)}</span><span class="badge">模試 結果未入力</span></a></li>`).join('')}</ul>` : ''}
-      ${due.length ? `<ul class="rows">${due.map(k => examRow(k)).join('')}</ul>` : running.length ? '' : '<p class="muted">予定日が来ている過去問はありません。過去問のページで「次に解く日」を入れると、ここに出ます。</p>'}
+      ${due.length ? `<ul class="rows">${due.map(k => examRow(k)).join('')}</ul>` : '<p class="muted">予定日が来ている過去問はありません。過去問のページで「次に解く日」を入れると、ここに出ます。</p>'}
       ${upcoming.length ? `<h3>この先の予定</h3><ul class="rows">${upcoming.map(k => examRow(k)).join('')}</ul>` : ''}
     </div>
     <div>
@@ -158,7 +156,6 @@ export function homeView(el) {
   </section>` : ''}
   <section class="quick">
     <a class="btn" href="#/list">過去問を探す</a>
-    <a class="btn" href="#/mock">模試を作る</a>
     <a class="btn" href="#/upload">アップロード</a>
   </section>`;
 }

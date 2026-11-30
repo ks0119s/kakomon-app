@@ -188,18 +188,6 @@ export function subjectView(el, arg) {
     }).join('')}</ul></section>` : ''}
 
     ${isMath ? `<section>
-      <div class="sec-head"><h2>分野を選んで大問セット</h2><p>選んだ分野の大問だけで、時間を計って解くセットを作ります。</p></div>
-      <form id="fset" class="form">
-        <fieldset class="chips"><legend>分野（複数可）</legend>${MATH_FIELDS.map(f => `<label class="chip"><input type="checkbox" name="f" value="${esc(f.name)}"><span style="--fc:${fieldVar(f.name)}">${esc(f.name)}</span></label>`).join('')}</fieldset>
-        <div class="row">
-          <label>題数<input type="number" name="count" value="3" min="1" max="10"></label>
-          <label>1題の目標時間（分）<input type="number" name="limit" value="${qLimit(univ, subject)}"></label>
-        </div>
-        <label class="check"><input type="checkbox" name="fresh" checked> まだ解いていない大問を優先する</label>
-        <button class="btn primary">大問セットを作る</button>
-      </form>
-    </section>
-    <section>
       <div class="sec-head"><h2>Claude</h2></div>
       <div class="row">
         <button type="button" class="btn" data-act="classify">出題分野を分類してもらう</button>
@@ -244,31 +232,6 @@ export function subjectView(el, arg) {
     }
     if (act === 'practice') return practiceDialog(univ, subject, fr);
     if (act === 'mockq') return claudeJobDialog({ kind: 'mock' });
-  };
-
-  const fset = el.querySelector('#fset');
-  if (fset) fset.onsubmit = ev => {
-    ev.preventDefault();
-    const fd = new FormData(fset);
-    const fields = fd.getAll('f');
-    if (!fields.length) return toast('分野を選んでください');
-    const pool = [];
-    for (const x of st.exams.filter(x => x.year)) for (let n = 1; n <= qn; n++) {
-      const f = fieldOf(x.key, n);
-      if (fields.includes(f)) pool.push({ x, n, f, fresh: !S.store.qTries(x.key, n).length && !S.store.rec(x.key).attempts?.length });
-    }
-    if (!pool.length) return toast('その分野の大問が見つかりません（分野の分類が必要です）');
-    pool.sort(() => Math.random() - 0.5);
-    if (fd.get('fresh')) pool.sort((a, b) => b.fresh - a.fresh);
-    const lim = +fd.get('limit') || qLimit(univ, subject);
-    const items = pool.slice(0, Math.max(1, +fd.get('count') || 3)).map(({ x, n, f }) => ({
-      id: uid(), key: x.key, subject, year: x.year, q: n, part: `第${n}問`, label: `${x.year}年 第${n}問（${f}）`,
-      files: x.files.map(f2 => f2.path), limit: lim, elapsed: 0, runningSince: null, score: '', max: '', result: '',
-    }));
-    const d = new Date();
-    const m = { id: uid(), createdAt: Date.now(), univ, mode: 'field', status: 'ready', items, memo: '', title: `${subject} ${fields.join('・')} セット（${d.getMonth() + 1}/${d.getDate()}）` };
-    S.store.putMock(m);
-    location.hash = href('mock', m.id);
   };
 
   el.querySelector('#sset').onchange = ev => {

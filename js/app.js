@@ -1,17 +1,17 @@
 // 起動とページ切り替え
 import { S, loadCfg, connect, refresh, loadFields, loadAnalysis } from './core.js';
 import { setupView, homeView, listView, examView, fileView } from './views-main.js';
-import { mockView, claudeView, uploadView, settingsView } from './views-more.js';
+import { claudeView, uploadView, settingsView } from './views-more.js';
 import { $, $$, toast } from './ui.js';
 import { subjectView } from './views-subject.js';
 import { problemView } from './views-problem.js';
 import { disposeCharts } from './charts.js';
 
 const ROUTES = {
-  '': homeView, list: listView, exam: examView, file: fileView, mock: mockView,
+  '': homeView, list: listView, exam: examView, file: fileView,
   claude: claudeView, upload: uploadView, settings: settingsView, setup: setupView, subject: subjectView, q: problemView,
 };
-const NAV = { '': '', subject: '', list: 'list', exam: '-', file: '-', mock: 'mock', claude: 'claude', upload: 'list', settings: 'settings', setup: 'settings', q: '-' };
+const NAV = { '': '', subject: '', list: 'list', exam: '-', file: '-', claude: 'claude', upload: 'list', settings: 'settings', setup: 'settings', q: '-' };
 
 let cleanup = null;
 

@@ -1,5 +1,6 @@
 // 模試・Claude・アップロード・設定
-import { S, saveCfg, getBytes, getText, uploadBytes, uploadText, deletePath, fileAt, limitFor, rebuild, DEFAULT_LIMITS } from './core.js';
+import { S, saveCfg, getBytes, getText, uploadBytes, uploadText, deletePath, fileAt, limitFor, rebuild, DEFAULT_LIMITS, qnFor } from './core.js';
+import { parseFileName, examPath, answerName, badlyNamed } from './naming.js';
 import { b64FromBytes } from './gh.js';
 import { examKey, examTitle, splitKey, answerDir, answerType, ANSWER_TYPES, SUBJECTS, REQ_DIR } from './catalog.js';
 import { esc, toast, dialog, confirmBox, today, md, uid, pct, ext, baseName, copyText, shrinkImage, stamp, nowText } from './ui.js';
@@ -307,7 +308,7 @@ export function mockView(el, id) {
   el.innerHTML = `
   <section>
     <h1>模試</h1>
-    ${active.length ? `<h2>進行中</h2><ul class="rows">${active.map(m => `<li><a class="row-link" href="${href('mock', m.id)}"><span class="t">${esc(m.title)}</span><span class="badge">${m.status === 'running' ? '実施中' : '未開始'}</span></a></li>`).join('')}</ul>` : ''}
+    ${active.length ? `<h2>結果を入れていない模試</h2><ul class="rows">${active.map(m => `<li><a class="row-link" href="${href('mock', m.id)}"><span class="t">${esc(m.title)}</span><span class="badge">結果未入力</span></a></li>`).join('')}</ul>` : ''}
     <h2>過去問で模試を作る</h2>
     <form id="mf" class="form" data-mode="set">${mockForm(S.cfg.mainUniv)}
       <button class="btn primary wide">模試を作る</button>
@@ -345,64 +346,41 @@ export function mockView(el, id) {
   sync();
 }
 
-function elapsed(it) { return (it.elapsed || 0) + (it.runningSince ? Date.now() - it.runningSince : 0); }
-
 function mockDetail(el, id) {
   const m = S.store.mock(id);
   if (!m) { el.innerHTML = '<section><p>模試が見つかりません。</p><a class="btn" href="#/mock">模試へ</a></section>'; return; }
   const isDone = m.status === 'done';
+  const label = (it, p) => S.cat.byKey.get(it.key)?.files.find(f => f.path === p)?.label || baseName(p);
   el.innerHTML = `
   <section>
     <p class="crumb"><a href="#/mock">模試</a></p>
-    <div class="toolbar"><h1>${esc(m.title)}</h1><span class="badge ${isDone ? 's-done' : ''}">${isDone ? '終了' : m.status === 'running' ? '実施中' : '未開始'}</span></div>
-    <p class="muted">${esc(MODE_ALL[m.mode] || '')}</p>
+    <div class="toolbar"><h1>${esc(m.title)}</h1><span class="badge ${isDone ? 's-done' : ''}">${isDone ? '終了' : '結果未入力'}</span></div>
+    <p class="muted">${esc(MODE_ALL[m.mode] || '')}　合計の制限時間 ${m.items.reduce((a, it) => a + (+it.limit || 0), 0)}分</p>
   </section>
   <section class="mock-items">
-    ${m.items.map(it => `<div class="mock-item" data-id="${esc(it.id)}">
-      <div class="mi-head"><b>${esc(it.label)}</b><span class="muted">制限 ${esc(it.limit)}分</span></div>
-      <div class="timer" data-timer="${esc(it.id)}">${fmtTime(it.limit * 60000 - elapsed(it))}</div>
+    ${m.items.map(it => `<div class="mock-item">
+      <div class="mi-head"><b>${esc(it.label)}</b><span>制限 ${esc(it.limit)}分</span></div>
       <div class="row">
-        ${isDone ? '' : `<button class="btn ${it.runningSince ? '' : 'primary'}" data-tg="${esc(it.id)}">${it.runningSince ? '一時停止' : elapsed(it) ? '再開' : '開始'}</button>`}
-        ${it.files.map(p => `<a class="btn" href="${href('file', p)}">${esc(fileAt(p) ? (S.cat.byKey.get(it.key)?.files.find(f => f.path === p)?.label || baseName(p)) : baseName(p))}</a>`).join('')}
+        ${it.files.map(p => `<a class="btn" href="${href('file', p)}">${esc(label(it, p))}</a>`).join('')}
         ${it.key ? `<a class="btn" href="${href('exam', it.key)}">過去問の画面</a>` : ''}
       </div>
-      ${isDone ? `<p>${it.q && RESULT[it.result] ? `<b>${RESULT[it.result].mark} ${RESULT[it.result].label}</b>　` : ''}得点 <b>${esc(it.score)}</b> / ${esc(it.max)}${pct(it.score, it.max) != null ? `（${pct(it.score, it.max)}%）` : ''}　所要 ${Math.round(elapsed(it) / 60000)}分</p>` : ''}
+      ${isDone ? `<p>${it.q && RESULT[it.result] ? `<b>${RESULT[it.result].mark} ${RESULT[it.result].label}</b>　` : ''}得点 <b>${esc(it.score)}</b> / ${esc(it.max)}${pct(it.score, it.max) != null ? `（${pct(it.score, it.max)}%）` : ''}${it.minutes ? `　${esc(it.minutes)}分` : ''}</p>` : ''}
     </div>`).join('')}
   </section>
   <section>
-    ${isDone ? (m.memo ? `<h2>メモ</h2><p class="pre">${esc(m.memo)}</p>` : '') : '<button class="btn primary wide" data-act="finish">終了して得点を入れる</button>'}
+    ${isDone ? (m.memo ? `<h2>メモ</h2><p class="pre">${esc(m.memo)}</p>` : '') : '<button class="btn primary wide" data-act="finish">結果を入れる</button>'}
     <p class="row" style="margin-top:14px"><button class="btn" data-act="del">この模試を削除</button></p>
   </section>`;
-
-  const tick = () => {
-    for (const it of m.items) {
-      const t = el.querySelector(`[data-timer="${CSS.escape(it.id)}"]`);
-      if (t) { const left = it.limit * 60000 - elapsed(it); t.textContent = fmtTime(left); t.classList.toggle('over', left < 0); }
-    }
-  };
-  const iv = setInterval(tick, 500);
-  tick();
 
   el.onclick = async e => {
     const t = e.target.closest('button');
     if (!t) return;
-    if (t.dataset.tg) {
-      const now = Date.now();
-      for (const it of m.items) {
-        if (it.id === t.dataset.tg && !it.runningSince) { it.runningSince = now; continue; }
-        if (it.runningSince) { it.elapsed = (it.elapsed || 0) + now - it.runningSince; it.runningSince = null; }
-      }
-      m.status = m.items.some(it => it.runningSince) || m.items.some(it => it.elapsed) ? 'running' : 'ready';
-      S.store.putMock(m);
-      return S.rerender(true);
-    }
     if (t.dataset.act === 'finish') return finishDialog(m);
     if (t.dataset.act === 'del') {
       if (!(await confirmBox('この模試を削除しますか？', '削除'))) return;
       m.deleted = true; S.store.putMock(m); location.hash = '#/mock';
     }
   };
-  return () => clearInterval(iv);
 }
 
 async function finishDialog(m) {
@@ -411,7 +389,8 @@ async function finishDialog(m) {
       ${m.items.map(it => `<div class="fin-item"><span class="fin-l">${esc(it.label)}</span>
         ${it.q ? `<select name="r_${esc(it.id)}" aria-label="結果"><option value="">結果</option>${Object.entries(RESULT).map(([k, r]) => `<option value="${k}"${it.result === k ? ' selected' : ''}>${r.mark} ${r.label}</option>`).join('')}</select>` : ''}
         <input type="number" step="any" inputmode="decimal" name="s_${esc(it.id)}" placeholder="得点" value="${esc(it.score)}" aria-label="得点">
-        <span>/</span><input type="number" step="any" inputmode="decimal" name="m_${esc(it.id)}" placeholder="${it.q ? '配点' : '満点'}" value="${esc(it.max)}" aria-label="満点"></div>`).join('')}
+        <span>/</span><input type="number" step="any" inputmode="decimal" name="m_${esc(it.id)}" placeholder="${it.q ? '配点' : '満点'}" value="${esc(it.max)}" aria-label="満点">
+        <input type="number" inputmode="numeric" name="t_${esc(it.id)}" placeholder="分" value="${esc(it.minutes ?? '')}" aria-label="かかった時間（分）"></div>`).join('')}
       <label>メモ<textarea name="memo" rows="3">${esc(m.memo)}</textarea></label>
       <label class="check"><input type="checkbox" name="rec" checked> 各年度・各大問の記録にも追加する</label>
       <div class="row end"><button type="button" class="btn" data-close="">キャンセル</button><button class="btn primary">保存して終了</button></div>
@@ -419,17 +398,16 @@ async function finishDialog(m) {
     d.querySelector('#ff').onsubmit = e => { e.preventDefault(); close(new FormData(e.target)); };
   });
   if (!v) return;
-  const now = Date.now();
   for (const it of m.items) {
-    if (it.runningSince) { it.elapsed = (it.elapsed || 0) + now - it.runningSince; it.runningSince = null; }
+    it.minutes = v.get('t_' + it.id) === '' ? '' : +v.get('t_' + it.id);
     it.score = v.get('s_' + it.id) === '' ? '' : +v.get('s_' + it.id);
     it.max = v.get('m_' + it.id) === '' ? '' : +v.get('m_' + it.id);
     if (it.q) it.result = v.get('r_' + it.id) || '';
     if (v.get('rec') && it.key && it.q) {
-      S.store.addQTry(it.key, it.q, undefined, { id: uid(), date: today(), result: it.result, score: it.score, max: it.max, minutes: Math.round(it.elapsed / 60000), memo: `模試「${m.title}」` });
+      S.store.addQTry(it.key, it.q, undefined, { id: uid(), date: today(), result: it.result, score: it.score, max: it.max, minutes: it.minutes, memo: `模試「${m.title}」` });
     } else if (v.get('rec') && it.key) {
       S.store.update(it.key, r => {
-        r.attempts.push({ id: uid(), date: today(), score: it.score, max: it.max, minutes: Math.round(it.elapsed / 60000), part: it.part, memo: `模試「${m.title}」` });
+        r.attempts.push({ id: uid(), date: today(), score: it.score, max: it.max, minutes: it.minutes, part: it.part, memo: `模試「${m.title}」` });
         r.attempts.sort((x, y) => (x.date || '').localeCompare(y.date || ''));
       });
     }
@@ -442,25 +420,92 @@ async function finishDialog(m) {
 }
 
 // =========================================================
-// アップロード
+// アップロード（ファイル名は決まりどおりに自動で整える）
 // =========================================================
+const qOptions = key => {
+  const { univ, subject } = splitKey(key);
+  const n = qnFor(univ, subject);
+  return `<option value="">全体</option>${Array.from({ length: n }, (_, i) => `<option value="${i + 1}">第${i + 1}問</option>`).join('')}`;
+};
+
+export async function uploadAnswers(key, type, q, files, onProgress) {
+  let n = 0;
+  for (const f of files) {
+    n++;
+    onProgress?.(n, files.length);
+    const small = await shrinkImage(f);
+    const name = answerName(type, q, stamp() + (files.length > 1 ? `_${n}` : ''), small ? 'jpg' : ext(f.name));
+    await uploadBytes(`${answerDir(key)}/${name}`, small || new Uint8Array(await f.arrayBuffer()), `アプリ: ${examTitle(key)} の${type}を追加`);
+  }
+}
+
+// 名前の変更（GitHub には名前変更がないので、新しい名前で保存してから古いファイルを消す）
+async function renameFile(oldPath, newPath) {
+  const oldKey = S.cat.exams.find(e => e.files.some(f => f.path === oldPath))?.key;
+  const bytes = await getBytes(oldPath);
+  await uploadBytes(newPath, bytes, `アプリ: ${baseName(oldPath)} を ${baseName(newPath)} に名前変更`);
+  await deletePath(oldPath);
+  const newKey = S.cat.exams.find(e => e.files.some(f => f.path === newPath))?.key;
+  const recs = S.store.data.exams;
+  if (oldKey && newKey && oldKey !== newKey && recs[oldKey] && !recs[newKey] && !S.cat.byKey.has(oldKey)) {
+    recs[newKey] = { ...recs[oldKey], updatedAt: Date.now() };
+    delete recs[oldKey];
+    S.store.touch();
+  }
+}
+
+async function renameDialog(path) {
+  const p = parseFileName(S.cat, baseName(path));
+  const guess = { univ: p.univ || path.split('/')[0] || S.cfg.mainUniv, subject: p.subject || '英語', year: p.year || '', note: p.note, b4: p.b4 };
+  const v = await dialog(`<h2>ファイル名を整える</h2>
+    <p class="muted">今の名前：${esc(path)}</p>
+    <form id="rf" class="form">
+      <div class="row">
+        <label>大学<input name="univ" list="ul2" value="${esc(guess.univ)}" required><datalist id="ul2">${S.cat.univs.map(u => `<option value="${esc(u)}">`).join('')}</datalist></label>
+        <label>科目<select name="subject">${[...SUBJECTS, 'その他'].map(x => `<option${x === guess.subject ? ' selected' : ''}>${x}</option>`).join('')}</select></label>
+        <label>年度<input type="number" name="year" value="${esc(guess.year)}" required></label>
+      </div>
+      <div class="row"><label>補足（任意）<input name="note" value="${esc(guess.note)}"></label><label class="check"><input type="checkbox" name="b4"${guess.b4 ? ' checked' : ''}> B4版</label></div>
+      <label>新しい名前<input name="path" required></label>
+      <div class="row end"><button type="button" class="btn" data-close="">キャンセル</button><button class="btn primary">名前を変える</button></div>
+    </form>`, (d, close) => {
+    const f = d.querySelector('#rf');
+    let touched = false;
+    const gen = () => { if (!touched) f.path.value = examPath(S.cat, { univ: f.univ.value.trim(), subject: f.subject.value, year: f.year.value, note: f.note.value.trim(), b4: f.b4.checked }); };
+    f.oninput = e => { if (e.target.name === 'path') touched = true; else gen(); };
+    f.onchange = f.oninput;
+    gen();
+    f.onsubmit = e => { e.preventDefault(); close(f.path.value.trim().replace(/^\/+/, '')); };
+  });
+  if (!v || v === path) return;
+  if (fileAt(v) && !(await confirmBox(`${v} はすでにあります。上書きしますか？`, '上書き'))) return;
+  try { toast('名前を変えています…'); await renameFile(path, v); toast('名前を変えました'); S.rerender(true); } catch (err) { toast('変更できません：' + err.message); }
+}
+
 export function uploadView(el) {
   const univs = S.cat.univs;
   const y = new Date().getFullYear();
+  const bad = badlyNamed(S.cat);
   el.innerHTML = `
   <section class="narrow">
     <h1>アップロード</h1>
-    <p>選んだファイルを非公開リポジトリ（${esc(S.cfg.repo)}）に保存します。</p>
+    <p>非公開リポジトリ（${esc(S.cfg.repo)}）に保存します。ファイル名は「一橋2027_数学.pdf」のような決まった形に自動で整えます。</p>
+  </section>
+  <section class="narrow">
+    <h2>過去問PDF</h2>
     <form id="pf" class="form">
-      <h2>過去問PDF</h2>
+      <label>PDFファイル（まとめて選べます）<input type="file" name="file" accept=".pdf,application/pdf" multiple required></label>
+      <p class="muted">大学・科目・年度は元のファイル名から読み取ります。読み取れないときは下の内容を使います。</p>
       <div class="row">
         <label>大学<input name="univ" list="ul" value="${esc(S.cfg.mainUniv)}" required><datalist id="ul">${univs.map(u => `<option value="${esc(u)}">`).join('')}</datalist></label>
-        <label>科目<select name="subject">${SUBJECTS.map(s => `<option>${s}</option>`).join('')}<option>その他</option></select></label>
+        <label>科目<select name="subject">${SUBJECTS.map(x => `<option>${x}</option>`).join('')}<option>その他</option></select></label>
         <label>年度<input type="number" name="year" value="${y}" required></label>
       </div>
-      <label>補足（任意）<input name="note" placeholder="例：大問I-II、前期、B4"></label>
-      <label>PDFファイル<input type="file" name="file" accept=".pdf,application/pdf" required></label>
-      <label>保存先（変更可）<input name="path" id="pp" required></label>
+      <div class="row">
+        <label>補足（任意）<input name="note" placeholder="例：大問I-II、前期"></label>
+        <label class="check"><input type="checkbox" name="b4"> B4版</label>
+      </div>
+      <div id="plan" class="plan"></div>
       <button class="btn primary wide">GitHubにアップロード</button>
     </form>
   </section>
@@ -468,57 +513,106 @@ export function uploadView(el) {
     <h2>解答・答案</h2>
     <form id="af" class="form">
       <label>過去問<select name="key">${S.cat.exams.map(e => `<option value="${esc(e.key)}">${esc(examTitle(e.key))}</option>`).join('')}</select></label>
-      <label>種類<select name="type">${ANSWER_TYPES.filter(t => t !== 'Claude解答' && t !== '採点').map(t => `<option>${t}</option>`).join('')}</select></label>
+      <div class="row">
+        <label>種類<select name="type">${ANSWER_TYPES.filter(t => t !== 'Claude解答' && t !== '採点').map(t => `<option>${t}</option>`).join('')}</select></label>
+        <label>大問<select name="q">${S.cat.exams[0] ? qOptions(S.cat.exams[0].key) : ''}</select></label>
+      </div>
       <label>ファイル（PDF・写真・テキスト、複数可）<input type="file" name="file" multiple accept=".pdf,image/*,.md,.txt" required></label>
+      <p class="muted" id="an"></p>
       <button class="btn primary wide">GitHubにアップロード</button>
     </form>
+  </section>
+  <section class="narrow">
+    <h2>ファイル名の点検</h2>
+    ${bad.length ? `<p>大学・科目・年度を読み取れない過去問PDFが ${bad.length} 件あります。名前を整えると一覧や進捗に入ります。</p>
+      <ul class="files">${bad.map(f => `<li><span class="t">${esc(baseName(f.path))}<small>${esc(f.path)}</small></span><button class="btn sm" data-ren="${esc(f.path)}">名前を整える</button></li>`).join('')}</ul>`
+      : '<p class="muted">すべての過去問PDFが決まりどおりの名前です。</p>'}
   </section>`;
+
+  // 過去問PDF：ファイルごとに保存先を作る
   const pf = el.querySelector('#pf');
-  let touched = false;
-  const suggest = () => {
-    if (touched) return;
-    const univ = pf.univ.value.trim(), s = pf.subject.value, yr = pf.year.value, note = pf.note.value.trim().replace(/[\\/\s]+/g, '');
-    const short = univ.replace(/大学?$/, '');
-    const dir = S.cat.folders.has(`${univ}/${s}`) ? `${univ}/${s}` : univ;
-    pf.path.value = `${dir}/${short}${yr}_${s}${note ? '_' + note : ''}.pdf`;
+  const plan = el.querySelector('#plan');
+  const rows = [];
+  const form = () => ({ univ: pf.univ.value.trim(), subject: pf.subject.value, year: pf.year.value, note: pf.note.value.trim(), b4: pf.b4.checked });
+  const drawPlan = () => {
+    const files = [...pf.file.files];
+    const base = form();
+    files.forEach((f, i) => {
+      const r = rows[i] || (rows[i] = { touched: false });
+      if (r.name !== f.name) { r.name = f.name; r.touched = false; r.parsed = parseFileName(S.cat, f.name); }
+      const p = r.parsed;
+      const one = files.length === 1;
+      if (!r.touched) r.path = examPath(S.cat, {
+        univ: p.univ || base.univ, subject: p.subject || base.subject, year: p.year || base.year,
+        note: one ? base.note : p.note || base.note, b4: p.b4 || base.b4,
+      });
+    });
+    rows.length = files.length;
+    plan.innerHTML = files.length ? `<p class="plan-h">保存する名前（変更できます）</p>${rows.map((r, i) => `<div class="plan-row">
+      <small>${esc(r.name)}</small><input data-i="${i}" value="${esc(r.path)}" aria-label="${esc(r.name)}の保存先">
+      ${fileAt(r.path) ? '<span class="warn-t">同じ名前のファイルがあります（上書きになります）</span>' : ''}</div>`).join('')}` : '';
   };
-  pf.oninput = e => { if (e.target.name === 'path') touched = true; else suggest(); };
-  pf.onchange = pf.oninput;
-  suggest();
+  pf.file.onchange = () => {
+    const files = [...pf.file.files];
+    if (files.length === 1) {
+      const p = parseFileName(S.cat, files[0].name);
+      if (p.univ) pf.univ.value = p.univ;
+      if (p.subject) pf.subject.value = p.subject;
+      if (p.year) pf.year.value = p.year;
+      pf.note.value = p.note;
+      pf.b4.checked = p.b4;
+    }
+    drawPlan();
+  };
+  pf.oninput = e => {
+    if (e.target.dataset.i != null) { const r = rows[+e.target.dataset.i]; r.path = e.target.value.trim(); r.touched = true; return; }
+    if (e.target.name !== 'file') drawPlan();
+  };
   pf.onsubmit = async e => {
     e.preventDefault();
-    const file = pf.file.files[0];
-    const path = pf.path.value.trim().replace(/^\/+/, '');
-    if (!file || !path) return;
-    if (fileAt(path) && !(await confirmBox(`${path} はすでにあります。上書きしますか？`, '上書き'))) return;
-    const btn = pf.querySelector('button');
-    btn.disabled = true; btn.textContent = 'アップロード中…';
+    const files = [...pf.file.files];
+    if (!files.length) return;
+    drawPlan();
+    const paths = rows.map(r => r.path.replace(/^\/+/, ''));
+    if (new Set(paths).size !== paths.length) return toast('同じ保存先が重なっています。名前を変えてください');
+    const over = paths.filter(p => fileAt(p));
+    if (over.length && !(await confirmBox(`次のファイルは上書きになります。\n${over.join('\n')}`, '上書き'))) return;
+    const btn = pf.querySelector('button.primary');
+    btn.disabled = true;
     try {
-      await uploadBytes(path, new Uint8Array(await file.arrayBuffer()), `アプリ: ${baseName(path)} を追加`);
-      toast('アップロードしました');
-      const ex = S.cat.exams.find(x => x.files.some(f => f.path === path));
+      for (let i = 0; i < files.length; i++) {
+        btn.textContent = `アップロード中… ${i + 1}/${files.length}`;
+        await uploadBytes(paths[i], new Uint8Array(await files[i].arrayBuffer()), `アプリ: ${baseName(paths[i])} を追加`);
+      }
+      toast(`${files.length}件アップロードしました`);
+      const ex = files.length === 1 && S.cat.exams.find(x => x.files.some(f => f.path === paths[0]));
       location.hash = ex ? href('exam', ex.key) : '#/list';
     } catch (err) { toast('アップロードできません：' + err.message); btn.disabled = false; btn.textContent = 'GitHubにアップロード'; }
   };
+
+  // 解答・答案
   const af = el.querySelector('#af');
+  const hint = () => {
+    const files = [...af.file.files];
+    el.querySelector('#an').textContent = files.length
+      ? `保存する名前：${answerDir(af.key.value)}/${answerName(af.type.value, af.q.value, stamp() + (files.length > 1 ? '_1' : ''), ext(files[0].name))}${files.length > 1 ? ` ほか${files.length - 1}件` : ''}`
+      : '';
+  };
+  af.onchange = e => { if (e.target.name === 'key') af.q.innerHTML = qOptions(af.key.value); hint(); };
   af.onsubmit = async e => {
     e.preventDefault();
-    const key = af.key.value, type = af.type.value, files = [...af.file.files];
+    const files = [...af.file.files];
     if (!files.length) return;
     const btn = af.querySelector('button');
     btn.disabled = true;
     try {
-      let n = 0;
-      for (const f of files) {
-        n++; btn.textContent = `アップロード中… ${n}/${files.length}`;
-        const small = await shrinkImage(f);
-        const path = `${answerDir(key)}/${type}_${stamp()}${files.length > 1 ? '_' + n : ''}.${small ? 'jpg' : ext(f.name) || 'bin'}`;
-        await uploadBytes(path, small || new Uint8Array(await f.arrayBuffer()), `アプリ: ${examTitle(key)} の${type}を追加`);
-      }
+      await uploadAnswers(af.key.value, af.type.value, af.q.value, files, (n, t) => { btn.textContent = `アップロード中… ${n}/${t}`; });
       toast('アップロードしました');
-      location.hash = href('exam', key);
+      location.hash = href('exam', af.key.value);
     } catch (err) { toast('アップロードできません：' + err.message); btn.disabled = false; btn.textContent = 'GitHubにアップロード'; }
   };
+
+  el.onclick = e => { const b = e.target.closest('[data-ren]'); if (b) renameDialog(b.dataset.ren); };
 }
 
 // =========================================================

@@ -1,5 +1,5 @@
 // 初期設定・ホーム・一覧・過去問の詳細・ファイル表示
-import { S, saveCfg, connect, refresh, getBytes, uploadBytes, uploadText, deletePath, fileAt, limitFor } from './core.js';
+import { S, saveCfg, connect, refresh, getBytes, uploadBytes, uploadText, deletePath, fileAt, limitFor, qnFor } from './core.js';
 import { GitHub } from './gh.js';
 import { DATA_PATH, STATUS_LABEL } from './store.js';
 import { examKey, examTitle, splitKey, answerDir, answerType, ANSWER_TYPES, subjectColor } from './catalog.js';
@@ -7,7 +7,7 @@ import { esc, toast, dialog, confirmBox, today, md, uid, pct, kb, ext, baseName,
 import { PdfViewer } from './pdfview.js';
 import { renderMarkdown } from './md.js';
 import { claudeMd } from './claudemd.js';
-import { claudeJobDialog } from './views-more.js';
+import { claudeJobDialog, uploadAnswers } from './views-more.js';
 import { subjStats, yearStrip, recommend, subjHref, qSection, qDialog } from './views-subject.js';
 
 const href = (name, arg = '') => `#/${name}${arg !== '' ? '/' + encodeURIComponent(arg) : ''}`;
@@ -138,7 +138,7 @@ export function homeView(el) {
   <section class="cols">
     <div>
       <div class="sec-head"><h2>今日やること</h2></div>
-      ${running.length ? `<ul class="rows">${running.map(m => `<li><a class="row-link" href="${href('mock', m.id)}"><i class="sdot mockdot"></i><span class="t">${esc(m.title)}</span><span class="badge">${m.status === 'running' ? '模試 実施中' : '模試 未開始'}</span></a></li>`).join('')}</ul>` : ''}
+      ${running.length ? `<ul class="rows">${running.map(m => `<li><a class="row-link" href="${href('mock', m.id)}"><i class="sdot mockdot"></i><span class="t">${esc(m.title)}</span><span class="badge">模試 結果未入力</span></a></li>`).join('')}</ul>` : ''}
       ${due.length ? `<ul class="rows">${due.map(k => examRow(k)).join('')}</ul>` : running.length ? '' : '<p class="muted">予定日が来ている過去問はありません。過去問のページで「次に解く日」を入れると、ここに出ます。</p>'}
       ${upcoming.length ? `<h3>この先の予定</h3><ul class="rows">${upcoming.map(k => examRow(k)).join('')}</ul>` : ''}
     </div>
@@ -315,8 +315,9 @@ export function examView(el, key) {
     <form id="up" class="form upload">
       <div class="row">
         <label>種類<select name="type">${ANSWER_TYPES.filter(t => t !== 'Claude解答' && t !== '採点').map(t => `<option>${t}</option>`).join('')}</select></label>
-        <label>ファイル（PDF・写真・テキスト）<input type="file" name="file" multiple accept=".pdf,image/*,.md,.txt"></label>
+        ${qnFor(univ, subject) ? `<label>大問<select name="q"><option value="">全体</option>${Array.from({ length: qnFor(univ, subject) }, (_, i) => `<option value="${i + 1}">第${i + 1}問</option>`).join('')}</select></label>` : ''}
       </div>
+      <label>ファイル（PDF・写真・テキスト）<input type="file" name="file" multiple accept=".pdf,image/*,.md,.txt"></label>
       <button class="btn">GitHubにアップロード</button>
     </form>
   </section>
@@ -376,16 +377,7 @@ export function examView(el, key) {
     const btn = e.target.querySelector('button');
     btn.disabled = true;
     try {
-      let n = 0;
-      for (const f of files) {
-        n++;
-        btn.textContent = `アップロード中… ${n}/${files.length}`;
-        const small = await shrinkImage(f);
-        const bytes = small || new Uint8Array(await f.arrayBuffer());
-        const e2 = small ? 'jpg' : ext(f.name) || 'bin';
-        const path = `${answerDir(key)}/${fd.get('type')}_${stamp()}${files.length > 1 ? '_' + n : ''}.${e2}`;
-        await uploadBytes(path, bytes, `アプリ: ${examTitle(key)} の${fd.get('type')}を追加`);
-      }
+      await uploadAnswers(key, fd.get('type'), fd.get('q') || '', files, (n, t) => { btn.textContent = `アップロード中… ${n}/${t}`; });
       toast('アップロードしました');
       S.rerender(true);
     } catch (err) {

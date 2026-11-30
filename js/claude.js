@@ -1,5 +1,5 @@
 // Claude 連携：依頼ファイル（GitHub経由）と API による即時作成
-import { REQ_DIR, MOCK_DIR, answerDir, examTitle } from './catalog.js';
+import { REQ_DIR, MOCK_DIR, answerDir, examTitle, MATH_FIELDS } from './catalog.js';
 import { stamp, nowText, ymd } from './ui.js';
 
 // 科目ごとの解答の書き方
@@ -80,6 +80,39 @@ export function buildMockJob({ univ, subject, form, minutes, level, refs, b4, wi
   };
 }
 
+// 数学の出題分野を分類して kakomon-data/fields.json に書いてもらう
+export function buildFieldJob({ univ, subject, qn, exams }) {
+  const names = MATH_FIELDS.map(f => f.name).join('／');
+  return {
+    type: '分野分類', key: '', title: `${univ} ${subject} 出題分野の分類`,
+    inputs: exams.map(e => e.files[0].path), outputs: ['kakomon-data/fields.json'],
+    task: `${univ} ${subject}の各年度の問題PDFを読み、大問ごとに主な出題分野を分類してください（各年度 第1問〜第${qn}問）。`,
+    rules: [
+      `分野は次の中から1つだけ選ぶ（表記もこのとおり）：${names}`,
+      '複数の分野にまたがる大問は、解答の中心になる分野を選ぶ。',
+      `kakomon-data/fields.json は {"${univ}|${subject}|2019": ["整数", "確率・場合の数", …], …} の形。キーは「大学|科目|年度」、配列は第1問から順。`,
+      'すでに fields.json があれば読み込んで、今回の年度のキーだけ追加・上書きする（ほかのキーは消さない）。JSON として正しい形で保存する。',
+    ],
+    wish: '',
+  };
+}
+
+// 苦手分野の演習プリント（オリジナル問題）
+export function buildPracticeJob({ univ, subject, field, count, refs, wish }) {
+  const base = `${MOCK_DIR}/${stamp().slice(0, 13)}_${safe(univ)}_${safe(subject)}_${safe(field)}_演習`;
+  return {
+    type: '演習プリント', key: '', title: `${univ} ${subject} ${field} 演習プリント`, inputs: refs,
+    outputs: [`${base}.md`, `${base}_解答.md`],
+    task: `${univ} ${subject}の「${field}」の対策として、本番レベルのオリジナル問題を${count}題作ってください。`,
+    rules: [
+      `参考：入力の過去問（${field}の大問）の難易度・誘導の付け方・答案の書かせ方に合わせる。過去問の転載・言い換えはしない。`,
+      '易しい順に並べ、各問に目標時間を書く。問題と解答は別ファイルにする。',
+      `解答ファイルの書き方：${rulesFor(subject).join(' ')}`,
+    ],
+    wish,
+  };
+}
+
 export function buildFreeJob({ text, inputs }) {
   return { type: 'その他', key: '', title: text.split('\n')[0].slice(0, 30), inputs, outputs: [], task: text, rules: [], wish: '' };
 }
@@ -138,7 +171,7 @@ export function apiSystem(job) {
     `依頼：${job.task}`,
     job.rules.length ? `書き方：\n${list(job.rules.filter(r => r !== B4_RULE))}` : '',
     job.wish ? `追加の要望：${job.wish}` : '',
-    job.type === '模試作成' ? '出力の形：まず問題、次に「===解答===」だけの行、その後に解答を書く。前置きは書かない。' : '前置きや結びのあいさつは書かず、内容だけを Markdown で出力する。',
+    job.outputs[1]?.endsWith('_解答.md') ? '出力の形：まず問題、次に「===解答===」だけの行、その後に解答を書く。前置きは書かない。' : '前置きや結びのあいさつは書かず、内容だけを Markdown で出力する。',
   ].filter(Boolean).join('\n\n');
 }
 

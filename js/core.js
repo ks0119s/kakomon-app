@@ -1,10 +1,11 @@
 // アプリ全体の状態と、GitHub とのやりとり
 import { GitHub, b64FromBytes } from './gh.js';
 import { Store } from './store.js';
-import { buildCatalog } from './catalog.js';
+import { buildCatalog, normalizeField } from './catalog.js';
 import { $ } from './ui.js';
 
-export const S = { cfg: {}, gh: null, store: null, files: [], cat: null, rerender: () => {} };
+export const S = { cfg: {}, gh: null, store: null, files: [], cat: null, fields: {}, rerender: () => {} };
+export const FIELDS_PATH = 'kakomon-data/fields.json';
 
 const CFG = 'kk-cfg';
 const TREE = 'kk-tree';
@@ -17,7 +18,7 @@ export function loadCfg() {
   try { c = JSON.parse(localStorage.getItem(CFG)) || {}; } catch { /* ignore */ }
   S.cfg = {
     repo: 'ks0119s/b4-kakomon', branch: 'main', token: '', apiKey: '', model: 'claude-sonnet-5-5',
-    mainUniv: '一橋大', limits: { ...DEFAULT_LIMITS }, ...c,
+    mainUniv: '一橋大', examDate: '2027-02-25', limits: { ...DEFAULT_LIMITS }, ...c,
   };
   S.cfg.limits = { ...DEFAULT_LIMITS, ...(c.limits || {}) };
 }
@@ -44,7 +45,7 @@ export async function refresh() {
   try {
     S.files = await S.gh.tree();
     rebuild();
-    await S.store.pull();
+    await Promise.all([S.store.pull(), loadFields()]);
     S.rerender();
     showSync(S.store.state);
   } catch (e) {
@@ -52,6 +53,35 @@ export async function refresh() {
     throw e;
   }
 }
+
+// Claude が分類した出題分野（kakomon-data/fields.json）。{ "大学|科目|年度": ["整数", …] }
+export async function loadFields() {
+  const f = fileAt(FIELDS_PATH);
+  if (!f) { S.fields = {}; return; }
+  try {
+    const raw = JSON.parse(await getText(f));
+    const out = {};
+    for (const [k, v] of Object.entries(raw)) if (Array.isArray(v)) out[k] = v.map(normalizeField);
+    S.fields = out;
+  } catch { S.fields = {}; }
+}
+
+// 大問数（教科ごとに設定。数学は5題が初期値）
+export const qnFor = (univ, subject) => {
+  const v = S.store?.subj(univ, subject).qn;
+  return v != null ? +v : subject === '数学' ? 5 : 0;
+};
+export const targetFor = (univ, subject) => +(S.store?.subj(univ, subject).target) || 60;
+export const fieldOf = (key, n) => S.store.data.exams[key]?.qs?.[n]?.field || S.fields[key]?.[n - 1] || '';
+
+// 大問タイマー（どの画面にいても動き続ける。端末ごと）
+const QT = 'kk-qtimer';
+export function getQTimer() { try { return JSON.parse(localStorage.getItem(QT)); } catch { return null; } }
+export function startQTimer(key, n, limit) {
+  try { localStorage.setItem(QT, JSON.stringify({ key, n, limit, start: Date.now() })); } catch { /* ignore */ }
+  S.onTimer?.();
+}
+export function clearQTimer() { try { localStorage.removeItem(QT); } catch { /* ignore */ } S.onTimer?.(); }
 
 export function upsertFile(f) {
   const i = S.files.findIndex(x => x.path === f.path);

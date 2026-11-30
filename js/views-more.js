@@ -6,7 +6,8 @@ import { esc, toast, dialog, confirmBox, today, md, uid, pct, ext, baseName, cop
 import { buildAnswerJob, buildGradeJob, buildMockJob, buildFreeJob, requestFile, requestPath, parseRequest, claudePrompt, apiSystem, callClaude, MODELS } from './claude.js';
 import { renderMarkdown } from './md.js';
 import { claudeMd } from './claudemd.js';
-import { href, progressTable } from './views-main.js';
+import { href } from './views-main.js';
+import { RESULT } from './store.js';
 
 const MIME = { pdf: 'application/pdf', jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp', gif: 'image/gif' };
 const fmtTime = ms => {
@@ -18,7 +19,7 @@ const fmtTime = ms => {
 // =========================================================
 // Claude への依頼ダイアログ
 // =========================================================
-export async function claudeJobDialog({ kind, key }) {
+export async function claudeJobDialog({ kind, key, scope = '' }) {
   const exam = key ? S.cat.byKey.get(key) : null;
   const answers = key ? (S.cat.answers.get(key) || []).filter(f => answerType(f.path) === '自分の答案') : [];
   const hasApi = !!S.cfg.apiKey;
@@ -28,7 +29,7 @@ export async function claudeJobDialog({ kind, key }) {
   if (kind === 'answer') {
     body = `<h2>解答を作ってもらう</h2><p class="muted">${esc(examTitle(key))}</p>
       <fieldset><legend>問題PDF</legend>${radios('problem', exam.files, f => f.label)}</fieldset>
-      <label>範囲（空欄なら全大問）<input name="scope" placeholder="例：第3問、大問II の和訳"></label>`;
+      <label>範囲（空欄なら全大問）<input name="scope" value="${esc(scope)}" placeholder="例：第3問、大問II の和訳"></label>`;
   } else if (kind === 'grade') {
     body = `<h2>答案を採点してもらう</h2><p class="muted">${esc(examTitle(key))}</p>
       <fieldset><legend>答案</legend>${radios('answer', answers, f => baseName(f.path))}</fieldset>
@@ -77,6 +78,11 @@ export async function claudeJobDialog({ kind, key }) {
     job = buildMockJob({ univ, subject, form: fd.get('form'), minutes: fd.get('minutes'), level: fd.get('level'), refs, b4: go === 'queue' && !!fd.get('b4'), wish: fd.get('wish').trim() });
   } else job = buildFreeJob({ text: fd.get('text').trim(), inputs: [] });
 
+  return submitJob(job, go);
+}
+
+// 依頼を GitHub に保存する（go = 'api' ならその場で作る）
+export async function submitJob(job, go = 'queue') {
   if (go === 'api') return runApi(job);
   try {
     await uploadText(requestPath(job), requestFile(job), `アプリ: Claudeへの依頼（${job.title}）`);
@@ -111,7 +117,7 @@ async function runApi(job) {
   finished.then(v => { if (v === 'stop' || v === undefined) ctrl.abort(); });
   try {
     const docs = [];
-    for (const p of job.inputs.slice(0, job.type === '模試作成' ? 2 : 3)) {
+    for (const p of job.inputs.slice(0, job.outputs[1]?.endsWith('_解答.md') ? 2 : 3)) {
       const e = ext(p);
       const bytes = await getBytes(p);
       if (e === 'md' || e === 'txt') docs.push({ name: baseName(p), text: new TextDecoder().decode(bytes) });
@@ -125,7 +131,7 @@ async function runApi(job) {
     });
     st.textContent = 'GitHubに保存中…';
     const head = `<!-- ${job.type}：${S.cfg.model}（API）${nowText()} -->\n\n`;
-    if (job.type === '模試作成') {
+    if (job.outputs[1]?.endsWith('_解答.md')) {
       const [q, a = ''] = out.split(/^\s*===解答===\s*$/m);
       await uploadText(job.outputs[0], head + q.trim() + '\n', `アプリ: ${job.title}`);
       await uploadText(job.outputs[1], head + a.trim() + '\n', `アプリ: ${job.title}（解答）`);
@@ -223,6 +229,7 @@ export function claudeView(el) {
 const shuffle = a => { const b = [...a]; for (let i = b.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [b[i], b[j]] = [b[j], b[i]]; } return b; };
 const undone = e => !S.store.data.exams[e.key]?.attempts?.length;
 const MODE = { set: '本番セット（同じ年度）', random: '科目ごとにランダムな年度', mix: '大問ミックス（大問ごとに別の年度）' };
+const MODE_ALL = { ...MODE, field: '分野別の大問セット' };
 
 function itemFor(e, limit) {
   return { id: uid(), key: e.key, subject: e.subject, year: e.year, label: `${e.subject} ${e.year}`, files: e.files.map(f => f.path),
@@ -261,7 +268,7 @@ function makeMock(fd) {
     const ordered = fresh ? [...es.filter(undone), ...es.filter(e => !undone(e))] : es;
     if (!ordered.length) throw new Error('この科目の過去問がありません');
     items = ordered.slice(0, n).map((e, i) => ({
-      ...itemFor(e, Math.round(lim(s) / n)), part: `第${i + 1}問`, label: `第${i + 1}問 ← ${e.year}年の第${i + 1}問`,
+      ...itemFor(e, Math.round(lim(s) / n)), q: i + 1, part: `第${i + 1}問`, label: `第${i + 1}問 ← ${e.year}年の第${i + 1}問`,
     }));
   }
   if (!items.length) throw new Error('条件に合う過去問がありません');
@@ -348,7 +355,7 @@ function mockDetail(el, id) {
   <section>
     <p class="crumb"><a href="#/mock">模試</a></p>
     <div class="toolbar"><h1>${esc(m.title)}</h1><span class="badge ${isDone ? 's-done' : ''}">${isDone ? '終了' : m.status === 'running' ? '実施中' : '未開始'}</span></div>
-    <p class="muted">${esc(MODE[m.mode] || '')}</p>
+    <p class="muted">${esc(MODE_ALL[m.mode] || '')}</p>
   </section>
   <section class="mock-items">
     ${m.items.map(it => `<div class="mock-item" data-id="${esc(it.id)}">
@@ -359,7 +366,7 @@ function mockDetail(el, id) {
         ${it.files.map(p => `<a class="btn" href="${href('file', p)}">${esc(fileAt(p) ? (S.cat.byKey.get(it.key)?.files.find(f => f.path === p)?.label || baseName(p)) : baseName(p))}</a>`).join('')}
         ${it.key ? `<a class="btn" href="${href('exam', it.key)}">過去問の画面</a>` : ''}
       </div>
-      ${isDone ? `<p>得点 <b>${esc(it.score)}</b> / ${esc(it.max)}${pct(it.score, it.max) != null ? `（${pct(it.score, it.max)}%）` : ''}　所要 ${Math.round(elapsed(it) / 60000)}分</p>` : ''}
+      ${isDone ? `<p>${it.q && RESULT[it.result] ? `<b>${RESULT[it.result].mark} ${RESULT[it.result].label}</b>　` : ''}得点 <b>${esc(it.score)}</b> / ${esc(it.max)}${pct(it.score, it.max) != null ? `（${pct(it.score, it.max)}%）` : ''}　所要 ${Math.round(elapsed(it) / 60000)}分</p>` : ''}
     </div>`).join('')}
   </section>
   <section>
@@ -401,11 +408,12 @@ function mockDetail(el, id) {
 async function finishDialog(m) {
   const v = await dialog(`<h2>得点を入れる</h2>
     <form id="ff" class="form">
-      ${m.items.map(it => `<div class="subline"><span>${esc(it.label)}</span>
-        <input type="number" step="any" inputmode="decimal" name="s_${esc(it.id)}" placeholder="得点" value="${esc(it.score)}">
-        <span>/</span><input type="number" step="any" inputmode="decimal" name="m_${esc(it.id)}" placeholder="満点" value="${esc(it.max)}"></div>`).join('')}
+      ${m.items.map(it => `<div class="fin-item"><span class="fin-l">${esc(it.label)}</span>
+        ${it.q ? `<select name="r_${esc(it.id)}" aria-label="結果"><option value="">結果</option>${Object.entries(RESULT).map(([k, r]) => `<option value="${k}"${it.result === k ? ' selected' : ''}>${r.mark} ${r.label}</option>`).join('')}</select>` : ''}
+        <input type="number" step="any" inputmode="decimal" name="s_${esc(it.id)}" placeholder="得点" value="${esc(it.score)}" aria-label="得点">
+        <span>/</span><input type="number" step="any" inputmode="decimal" name="m_${esc(it.id)}" placeholder="${it.q ? '配点' : '満点'}" value="${esc(it.max)}" aria-label="満点"></div>`).join('')}
       <label>メモ<textarea name="memo" rows="3">${esc(m.memo)}</textarea></label>
-      <label class="check"><input type="checkbox" name="rec"${m.mode === 'mix' ? '' : ' checked'}> 各年度の演習記録にも追加する</label>
+      <label class="check"><input type="checkbox" name="rec" checked> 各年度・各大問の記録にも追加する</label>
       <div class="row end"><button type="button" class="btn" data-close="">キャンセル</button><button class="btn primary">保存して終了</button></div>
     </form>`, (d, close) => {
     d.querySelector('#ff').onsubmit = e => { e.preventDefault(); close(new FormData(e.target)); };
@@ -416,7 +424,10 @@ async function finishDialog(m) {
     if (it.runningSince) { it.elapsed = (it.elapsed || 0) + now - it.runningSince; it.runningSince = null; }
     it.score = v.get('s_' + it.id) === '' ? '' : +v.get('s_' + it.id);
     it.max = v.get('m_' + it.id) === '' ? '' : +v.get('m_' + it.id);
-    if (v.get('rec') && it.key) {
+    if (it.q) it.result = v.get('r_' + it.id) || '';
+    if (v.get('rec') && it.key && it.q) {
+      S.store.addQTry(it.key, it.q, undefined, { id: uid(), date: today(), result: it.result, score: it.score, max: it.max, minutes: Math.round(it.elapsed / 60000), memo: `模試「${m.title}」` });
+    } else if (v.get('rec') && it.key) {
       S.store.update(it.key, r => {
         r.attempts.push({ id: uid(), date: today(), score: it.score, max: it.max, minutes: Math.round(it.elapsed / 60000), part: it.part, memo: `模試「${m.title}」` });
         r.attempts.sort((x, y) => (x.date || '').localeCompare(y.date || ''));
@@ -570,4 +581,3 @@ export function settingsView(el) {
   };
 }
 
-export { progressTable };

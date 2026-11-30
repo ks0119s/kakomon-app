@@ -88,3 +88,38 @@ export function answerType(path) {
   const n = path.split('/').pop();
   return ANSWER_TYPES.find(t => n.startsWith(t)) || 'その他';
 }
+
+// ---- 教科の色（見出し帯に白文字を載せても読める濃さ） ----
+const SUBJECT_COLORS = {
+  英語: '#2459d6', 数学: '#0e7a6d', 国語: '#c0265f', 現代文: '#c0265f', 古文: '#a3215a', 漢文: '#8c1d4f',
+  日本史: '#a85412', 世界史: '#6b3fd4', 地理: '#2a7d3a', 政治経済: '#7a5a12', 倫理: '#5b4a8a',
+  物理: '#1f6f9e', 化学: '#9e3a1f', 生物: '#3f7d20', 地学: '#5e6b7d', 小論文: '#4d5b70', 総合問題: '#4d5b70',
+};
+export const subjectColor = s => SUBJECT_COLORS[s] || '#4d5b70';
+
+// ---- 数学の分野（色は検証済みの8色を固定順で割り当て、9番目は灰色の「その他」） ----
+export const MATH_FIELDS = [
+  { name: '整数', short: '整数' },
+  { name: '確率・場合の数', short: '確率' },
+  { name: '微分・積分', short: '微積' },
+  { name: 'ベクトル', short: 'ベクトル' },
+  { name: '数列', short: '数列' },
+  { name: '図形と方程式', short: '図形' },
+  { name: '三角関数', short: '三角' },
+  { name: '指数・対数', short: '指対' },
+  { name: 'その他', short: '他' },
+];
+export const fieldIndex = name => { const i = MATH_FIELDS.findIndex(f => f.name === name); return i < 0 ? 8 : i; };
+export const fieldShort = name => (name ? MATH_FIELDS[fieldIndex(name)].short : '');
+export const fieldVar = name => (fieldIndex(name) === 8 ? 'var(--f0)' : `var(--f${fieldIndex(name) + 1})`);
+// Claude などが書いた分野名をアプリの分類にそろえる
+export function normalizeField(v) {
+  if (!v) return '';
+  const s = String(v);
+  const exact = MATH_FIELDS.find(f => f.name === s || f.short === s);
+  if (exact) return exact.name;
+  const rules = [['整数', /整数|約数|倍数|合同|不定方程式/], ['確率・場合の数', /確率|場合の数|期待値/], ['微分・積分', /微分|積分|面積|極値|接線/],
+    ['ベクトル', /ベクトル/], ['数列', /数列|漸化式|帰納/], ['図形と方程式', /図形と方程式|軌跡|領域|直線|円/], ['三角関数', /三角/], ['指数・対数', /指数|対数/]];
+  for (const [name, re] of rules) if (re.test(s)) return name;
+  return 'その他';
+}

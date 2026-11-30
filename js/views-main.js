@@ -2,12 +2,13 @@
 import { S, saveCfg, connect, refresh, getBytes, uploadBytes, uploadText, deletePath, fileAt, limitFor } from './core.js';
 import { GitHub } from './gh.js';
 import { DATA_PATH, STATUS_LABEL } from './store.js';
-import { examKey, examTitle, splitKey, answerDir, answerType, ANSWER_TYPES } from './catalog.js';
+import { examKey, examTitle, splitKey, answerDir, answerType, ANSWER_TYPES, subjectColor } from './catalog.js';
 import { esc, toast, dialog, confirmBox, today, md, uid, pct, kb, ext, baseName, saveBytes, shrinkImage, stamp } from './ui.js';
 import { PdfViewer } from './pdfview.js';
 import { renderMarkdown } from './md.js';
 import { claudeMd } from './claudemd.js';
 import { claudeJobDialog } from './views-more.js';
+import { subjStats, yearStrip, recommend, subjHref, qSection, qDialog } from './views-subject.js';
 
 const href = (name, arg = '') => `#/${name}${arg !== '' ? '/' + encodeURIComponent(arg) : ''}`;
 export { href };
@@ -72,48 +73,38 @@ function statusBadge(key) {
   return `<span class="badge s-${s}">${esc(t)}</span>`;
 }
 
-function cell(key) {
-  const exam = S.cat.byKey.get(key);
-  if (!exam) return '<td class="na">—</td>';
-  const s = S.store.status(key);
-  const b = S.store.best(key);
-  const r = S.store.rec(key);
-  const t = s === 'done' ? (b != null ? b + '%' : '済') : s === 'redo' ? '再' : s === 'plan' ? md(r.nextDate) : '';
-  return `<td class="c s-${s}"><a href="${href('exam', key)}" aria-label="${esc(examTitle(key))} ${STATUS_LABEL[s]}">${esc(t)}</a></td>`;
-}
-
-export function progressTable(univ) {
-  const subs = S.cat.subjectsByUniv.get(univ) || [];
-  const years = S.cat.yearsByUniv.get(univ) || [];
-  if (!subs.length) return '<p class="muted">PDFがまだありません。</p>';
-  return `<div class="scroll"><table class="grid">
-    <thead><tr><th>年度</th>${subs.map(s => `<th>${esc(s)}</th>`).join('')}</tr></thead>
-    <tbody>${years.map(y => `<tr><th>${y ?? '不明'}</th>${subs.map(s => cell(examKey(univ, s, y))).join('')}</tr>`).join('')}</tbody>
-  </table></div>`;
-}
-
-const LEGEND = `<p class="legend"><span class="sw s-done">78%</span>演習済（最高得点率）
-  <span class="sw s-redo">再</span>やり直し <span class="sw s-plan">12/3</span>予定 <span class="sw s-todo"></span>未着手</p>`;
-
-function countFor(univ) {
-  const es = S.cat.exams.filter(e => e.univ === univ);
-  let done = 0, redo = 0;
-  for (const e of es) {
-    const r = S.store.data.exams[e.key];
-    if (r?.attempts?.length) done++;
-    if (r?.redo) redo++;
-  }
-  return { total: es.length, done, redo };
-}
-
 function examRow(key, extra = '') {
-  return `<li><a class="row-link" href="${href('exam', key)}"><span class="t">${esc(examTitle(key))}</span>${statusBadge(key)}${extra}</a></li>`;
+  const { subject } = splitKey(key);
+  return `<li><a class="row-link" href="${href('exam', key)}"><i class="sdot" style="background:${subjectColor(subject)}"></i><span class="t">${esc(examTitle(key))}</span>${statusBadge(key)}${extra}</a></li>`;
+}
+
+function subjectCard(univ, subject, big) {
+  const st = subjStats(univ, subject);
+  const isMath = subject === '数学';
+  let next = '';
+  if (isMath && st.qn) {
+    const r = recommend(univ, subject, st.qn, 1)[0];
+    if (r) next = `${r.e.year}年 第${r.n}問${r.f ? `（${r.f}）` : ''}`;
+  } else {
+    const e = st.exams.find(x => S.store.status(x.key) === 'todo');
+    if (e) next = `${e.year ?? ''}年`;
+  }
+  return `<a class="scard${big ? ' big' : ''}" href="${subjHref(univ, subject)}" style="--sc:${subjectColor(subject)}">
+    <span class="scard-name">${esc(subject)}${big ? '' : `<small>${esc(univ)}</small>`}</span>
+    <span class="scard-main"><b>${st.years}</b><small> / ${st.total} 年度</small></span>
+    ${yearStrip(univ, subject)}
+    <span class="scard-kpis">
+      ${isMath && st.qn ? `<span>大問 <b>${st.q.tried}</b>題</span><span>得点率 <b>${st.qRate ?? '—'}${st.qRate != null ? '%' : ''}</b></span>`
+        : `<span>平均 <b>${st.avg ?? '—'}${st.avg != null ? '%' : ''}</b></span><span>最高 <b>${st.best ?? '—'}${st.best != null ? '%' : ''}</b></span>`}
+      ${st.redo ? `<span>やり直し <b>${st.redo}</b></span>` : ''}
+    </span>
+    ${next ? `<span class="scard-next">次は ${esc(next)}</span>` : ''}
+  </a>`;
 }
 
 // ---------- ホーム ----------
 export function homeView(el) {
   const main = S.cfg.mainUniv;
-  const { total, done, redo } = countFor(main);
   const t = today();
   const due = [], redos = [];
   for (const [key, r] of Object.entries(S.store.data.exams)) {
@@ -124,55 +115,47 @@ export function homeView(el) {
   due.sort((a, b) => S.store.rec(a).nextDate.localeCompare(S.store.rec(b).nextDate));
   const upcoming = Object.entries(S.store.data.exams)
     .filter(([k, r]) => S.cat.byKey.has(k) && !r.redo && r.nextDate > t)
-    .sort((a, b) => a[1].nextDate.localeCompare(b[1].nextDate)).slice(0, 5).map(([k]) => k);
-  const recent = [];
-  for (const [key, r] of Object.entries(S.store.data.exams)) for (const a of r.attempts || []) recent.push({ key, a });
-  recent.sort((x, y) => (y.a.date || '').localeCompare(x.a.date || '') || (y.a.id || '').localeCompare(x.a.id || ''));
+    .sort((a, b) => a[1].nextDate.localeCompare(b[1].nextDate)).slice(0, 4).map(([k]) => k);
   const running = S.store.mocks().filter(m => m.status !== 'done');
   const subs = S.cat.univs.filter(u => u !== main);
-  const rate = total ? Math.round((done / total) * 100) : 0;
+  const mainSubjects = S.cat.subjectsByUniv.get(main) || [];
+  const exam = S.cfg.examDate ? new Date(S.cfg.examDate + 'T00:00:00') : null;
+  const days = exam ? Math.ceil((exam - new Date(t + 'T00:00:00')) / 864e5) : null;
+  const total = S.cat.exams.filter(e => e.univ === main).length;
+  const done = S.cat.exams.filter(e => e.univ === main && S.store.rec(e.key).attempts?.length).length;
 
   el.innerHTML = `
-  <section class="hero">
+  <section class="home-head">
     <div>
-      <p class="kicker">メイン</p>
       <h1>${esc(main)}</h1>
-      <p class="stat"><b>${done}</b> / ${total} 演習済　やり直し <b>${redo}</b></p>
-      <div class="meter" role="img" aria-label="進捗 ${rate}%"><span style="width:${rate}%"></span></div>
+      <p class="home-sub">${mainSubjects.map(esc).join('・')}　${done} / ${total} 年度を演習済み</p>
     </div>
-    <div class="quick">
-      <a class="btn primary" href="#/mock">模試を始める</a>
-      <a class="btn" href="#/list">過去問を探す</a>
-      <a class="btn" href="#/upload">アップロード</a>
-    </div>
+    ${days != null && days >= 0 ? `<p class="count"><span>前期試験 ${md(S.cfg.examDate)} まで</span><b>${days}</b><span>日</span></p>` : ''}
   </section>
-  ${running.length ? `<section><h2>進行中の模試</h2><ul class="rows">${running.map(m => `<li><a class="row-link" href="${href('mock', m.id)}"><span class="t">${esc(m.title)}</span><span class="badge">${m.status === 'running' ? '実施中' : '未開始'}</span></a></li>`).join('')}</ul></section>` : ''}
+  <section class="shelf">
+    ${mainSubjects.map(s => subjectCard(main, s, true)).join('') || '<p class="muted">PDFがまだありません。<a href="#/upload">アップロード</a></p>'}
+  </section>
   <section class="cols">
     <div>
-      <h2>今日やること</h2>
-      ${due.length ? `<ul class="rows">${due.map(k => examRow(k)).join('')}</ul>` : '<p class="muted">予定日が来ている過去問はありません。</p>'}
+      <div class="sec-head"><h2>今日やること</h2></div>
+      ${running.length ? `<ul class="rows">${running.map(m => `<li><a class="row-link" href="${href('mock', m.id)}"><i class="sdot mockdot"></i><span class="t">${esc(m.title)}</span><span class="badge">${m.status === 'running' ? '模試 実施中' : '模試 未開始'}</span></a></li>`).join('')}</ul>` : ''}
+      ${due.length ? `<ul class="rows">${due.map(k => examRow(k)).join('')}</ul>` : running.length ? '' : '<p class="muted">予定日が来ている過去問はありません。過去問のページで「次に解く日」を入れると、ここに出ます。</p>'}
       ${upcoming.length ? `<h3>この先の予定</h3><ul class="rows">${upcoming.map(k => examRow(k)).join('')}</ul>` : ''}
     </div>
     <div>
-      <h2>やり直し</h2>
+      <div class="sec-head"><h2>やり直し</h2></div>
       ${redos.length ? `<ul class="rows">${redos.map(k => examRow(k)).join('')}</ul>` : '<p class="muted">やり直し中の過去問はありません。</p>'}
     </div>
   </section>
-  <section class="split">
-    <div>
-    <h2>進捗表　${esc(main)}</h2>
-    ${LEGEND}
-    ${progressTable(main)}
-    </div>
-    <div>
-    <h2>最近の演習</h2>
-    ${recent.length ? `<ul class="rows">${recent.slice(0, 10).map(({ key, a }) => `<li><a class="row-link" href="${href('exam', key)}"><span class="t">${esc(examTitle(key))}</span><span class="meta">${md(a.date)}　${a.max ? `${esc(a.score)}/${esc(a.max)}（${pct(a.score, a.max)}%）` : ''}${a.minutes ? `　${esc(a.minutes)}分` : ''}</span></a></li>`).join('')}</ul>` : '<p class="muted">まだ記録がありません。過去問を開いて「記録を追加」から始めます。</p>'}
-    </div>
-  </section>
-  ${subs.length ? `<section><h2>サブ（演習用）</h2>${subs.map(u => {
-    const c = countFor(u);
-    return `<details class="sub"><summary><b>${esc(u)}</b>　${c.done} / ${c.total} 演習済</summary>${progressTable(u)}</details>`;
-  }).join('')}</section>` : ''}`;
+  ${subs.length ? `<section>
+    <div class="sec-head"><h2>サブ（演習用）</h2></div>
+    <div class="shelf small">${subs.flatMap(u => (S.cat.subjectsByUniv.get(u) || []).map(s => subjectCard(u, s, false))).join('')}</div>
+  </section>` : ''}
+  <section class="quick">
+    <a class="btn" href="#/list">過去問を探す</a>
+    <a class="btn" href="#/mock">模試を作る</a>
+    <a class="btn" href="#/upload">アップロード</a>
+  </section>`;
 }
 
 // ---------- 一覧 ----------
@@ -281,25 +264,26 @@ export function examView(el, key) {
   const older = i >= 0 && i < years.length - 1 ? years[i + 1] : null;
   const reqs = S.cat.requests.length;
 
-  el.innerHTML = `
-  <section>
-    <p class="crumb"><a href="#/list">一覧</a> ／ ${esc(univ)} ／ ${esc(subject)}</p>
+  el.innerHTML = `<div class="exam-wrap" style="--sc:${subjectColor(subject)}">
+  <header class="exam-head">
+    <p class="crumb"><a href="${subjHref(univ, subject)}">${esc(univ)} ${esc(subject)}</a></p>
     <div class="toolbar">
-      <h1>${esc(examTitle(key))}</h1>
+      <h1>${year ?? '年度不明'}<small>年</small></h1>
       ${statusBadge(key)}
     </div>
-    <p class="pager">${newer != null ? `<a href="${href('exam', examKey(univ, subject, newer))}">← ${newer}</a>` : ''}
-      ${older != null ? `<a href="${href('exam', examKey(univ, subject, older))}">${older} →</a>` : ''}</p>
-  </section>
+    <p class="pager">${newer != null ? `<a href="${href('exam', examKey(univ, subject, newer))}">← ${newer}年</a>` : '<span></span>'}
+      ${older != null ? `<a href="${href('exam', examKey(univ, subject, older))}">${older}年 →</a>` : ''}</p>
+  </header>
 
   <section>
     <h2>問題PDF</h2>
     ${exam ? `<ul class="files">${exam.files.map(f => `<li><span class="t">${esc(f.label)}<small>${esc(baseName(f.path))}・${kb(f.size)}</small></span><span class="acts">${fileButtons(f)}</span></li>`).join('')}</ul>`
       : '<p class="muted">この年度の問題PDFはありません。</p>'}
   </section>
+  ${qSection(key)}
 
   <section>
-    <div class="toolbar"><h2>演習記録</h2><button class="btn primary" data-act="add">記録を追加</button></div>
+    <div class="toolbar"><h2>通しで解いた記録</h2><button class="btn primary" data-act="add">記録を追加</button></div>
     ${r.attempts.length ? `<div class="scroll"><table class="tbl stack">
       <thead><tr><th>日付</th><th>得点</th><th>得点率</th><th>時間</th><th>範囲</th><th>メモ</th><th></th></tr></thead>
       <tbody>${[...r.attempts].reverse().map(a => `<tr>
@@ -345,11 +329,12 @@ export function examView(el, key) {
       <button class="btn" data-act="grade"${exam && answers.some(f => answerType(f.path) === '自分の答案') ? '' : ' disabled'}>答案を採点してもらう</button>
       <a class="btn" href="#/claude">依頼一覧${reqs ? `（${reqs}）` : ''}</a>
     </div>
-  </section>`;
+  </section></div>`;
 
   el.onclick = async e => {
     const t = e.target.closest('button,[data-act]');
     if (!t) return;
+    if (t.dataset.q) return qDialog(key, +t.dataset.q);
     if (t.dataset.act === 'add') return attemptDialog(key);
     if (t.dataset.edit) return attemptDialog(key, r.attempts.find(a => a.id === t.dataset.edit));
     if (t.dataset.del) {

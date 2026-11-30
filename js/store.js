@@ -4,13 +4,13 @@ import { utf8ToB64 } from './gh.js';
 export const DATA_PATH = 'kakomon-data/records.json';
 const LS = { data: 'kk-data', sha: 'kk-data-sha', dirty: 'kk-dirty' };
 
-export const emptyData = () => ({ version: 1, exams: {}, mocks: [] });
-const emptyRec = () => ({ attempts: [], notes: '', redo: false, nextDate: '', tags: [], updatedAt: 0 });
+export const emptyData = () => ({ version: 1, exams: {}, mocks: [], subjects: {} });
+const emptyRec = () => ({ attempts: [], qs: {}, notes: '', redo: false, nextDate: '', tags: [], updatedAt: 0 });
 
 function parse(text) {
   try {
     const d = JSON.parse(text);
-    return { ...emptyData(), ...d, exams: d.exams || {}, mocks: d.mocks || [] };
+    return { ...emptyData(), ...d, exams: d.exams || {}, mocks: d.mocks || [], subjects: d.subjects || {} };
   } catch { return emptyData(); }
 }
 
@@ -27,6 +27,10 @@ export function mergeData(a, b) {
     if (!cur || (m.updatedAt || 0) >= (cur.updatedAt || 0)) mm.set(m.id, m);
   }
   out.mocks = [...mm.values()].sort((p, q) => (q.createdAt || 0) - (p.createdAt || 0));
+  for (const k of new Set([...Object.keys(a.subjects || {}), ...Object.keys(b.subjects || {})])) {
+    const x = a.subjects?.[k], y = b.subjects?.[k];
+    out.subjects[k] = !x ? y : !y ? x : (y.updatedAt || 0) >= (x.updatedAt || 0) ? y : x;
+  }
   return out;
 }
 
@@ -127,6 +131,7 @@ export class Store {
     if (!r) return 'todo';
     if (r.redo) return 'redo';
     if (r.attempts?.length) return 'done';
+    if (this.qDone(key) > 0) return 'part';
     if (r.nextDate) return 'plan';
     return 'todo';
   }
@@ -143,6 +148,27 @@ export class Store {
     return b;
   }
 
+  // ---- 大問ごとの記録 ----
+  qTries(key, n) { return this.data.exams[key]?.qs?.[n]?.tries || []; }
+  qLast(key, n) { const t = this.qTries(key, n); return t[t.length - 1] || null; }
+  qDone(key) { return Object.values(this.data.exams[key]?.qs || {}).filter(q => q.tries?.length).length; }
+  addQTry(key, n, field, tr) {
+    return this.update(key, r => {
+      r.qs = r.qs || {};
+      const q = (r.qs[n] = r.qs[n] || { tries: [] });
+      if (field !== undefined) q.field = field;
+      if (tr) { q.tries.push(tr); q.tries.sort((x, y) => (x.date || '').localeCompare(y.date || '')); }
+      if (tr && r.nextDate && r.nextDate <= tr.date) r.nextDate = '';
+    });
+  }
+
+  // ---- 教科ごとの設定（大問数・目標） ----
+  subj(univ, subject) { return this.data.subjects[`${univ}|${subject}`] || {}; }
+  setSubj(univ, subject, patch) {
+    this.data.subjects[`${univ}|${subject}`] = { ...this.subj(univ, subject), ...patch, updatedAt: Date.now() };
+    this.touch();
+  }
+
   // ---- 模試 ----
   mock(id) { return this.data.mocks.find(m => m.id === id && !m.deleted); }
   mocks() { return this.data.mocks.filter(m => !m.deleted); }
@@ -155,4 +181,5 @@ export class Store {
   }
 }
 
-export const STATUS_LABEL = { todo: '未着手', plan: '予定', done: '演習済', redo: 'やり直し' };
+export const STATUS_LABEL = { todo: '未着手', plan: '予定', part: '一部演習', done: '演習済', redo: 'やり直し' };
+export const RESULT = { o: { mark: '○', label: '完答' }, t: { mark: '△', label: '部分点' }, x: { mark: '×', label: '解けず' } };

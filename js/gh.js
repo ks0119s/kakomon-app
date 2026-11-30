@@ -28,6 +28,7 @@ export class GitHub {
     this.repo = repo;
     this.branch = branch || 'main';
     this.token = token;
+    this.writes = Promise.resolve();
   }
 
   async req(method, path, { body, accept, cache = 'no-store' } = {}) {
@@ -87,17 +88,38 @@ export class GitHub {
     }
   }
 
-  async put(path, base64, message, sha) {
-    const body = { message, content: base64, branch: this.branch };
-    if (sha) body.sha = sha;
-    const r = await this.req('PUT', `/repos/${this.repo}/contents/${encPath(path)}`, { body });
-    const j = await r.json();
-    return { path: j.content.path, sha: j.content.sha, size: j.content.size };
+  // 書き込みは1件ずつ順番に行う（同じブランチへ同時にコミットすると GitHub が 409 を返すため）。
+  // それでもブランチが先に進んでいた場合（「is at … but expected …」）は少し待ってやり直す。
+  write(fn) {
+    const run = this.writes.then(() => this.retry(fn));
+    this.writes = run.catch(() => {});
+    return run;
+  }
+  async retry(fn) {
+    for (let i = 0; ; i++) {
+      try { return await fn(); } catch (e) {
+        if (e.status === 409 && /but expected/.test(e.message) && i < 4) {
+          await new Promise(r => setTimeout(r, 700 * (i + 1)));
+          continue;
+        }
+        throw e;
+      }
+    }
   }
 
-  async remove(path, sha, message) {
-    await this.req('DELETE', `/repos/${this.repo}/contents/${encPath(path)}`, {
-      body: { message, sha, branch: this.branch },
+  put(path, base64, message, sha) {
+    return this.write(async () => {
+      const body = { message, content: base64, branch: this.branch };
+      if (sha) body.sha = sha;
+      const r = await this.req('PUT', `/repos/${this.repo}/contents/${encPath(path)}`, { body });
+      const j = await r.json();
+      return { path: j.content.path, sha: j.content.sha, size: j.content.size };
     });
+  }
+
+  remove(path, sha, message) {
+    return this.write(() => this.req('DELETE', `/repos/${this.repo}/contents/${encPath(path)}`, {
+      body: { message, sha, branch: this.branch },
+    }));
   }
 }

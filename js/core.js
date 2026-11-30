@@ -4,7 +4,7 @@ import { Store } from './store.js';
 import { buildCatalog, normalizeField } from './catalog.js';
 import { $ } from './ui.js';
 
-export const S = { cfg: {}, gh: null, store: null, files: [], cat: null, fields: {}, rerender: () => {} };
+export const S = { cfg: {}, gh: null, store: null, files: [], cat: null, fields: {}, analysis: { byQ: new Map(), all: [], names: {} }, rerender: () => {} };
 export const FIELDS_PATH = 'kakomon-data/fields.json';
 
 const CFG = 'kk-cfg';
@@ -46,7 +46,7 @@ export async function refresh() {
   try {
     S.files = await S.gh.tree();
     rebuild();
-    await Promise.all([S.store.pull(), loadFields()]);
+    await Promise.all([S.store.pull(), loadFields(), loadAnalysis()]);
     S.rerender();
     showSync(S.store.state);
   } catch (e) {
@@ -68,13 +68,42 @@ export async function loadFields() {
   } catch { S.fields = {}; }
 }
 
+// Claude が作った問題分析（<大学>/<科目>/分析データ/data.json と 本質分類.md）。
+// 1問ごとに 分野・難(1〜4)・本質（主・副）・本質文・最初の一手などが入っている。
+export async function loadAnalysis() {
+  const a = { byQ: new Map(), all: [], names: {} };
+  for (const f of S.files.filter(x => /\/分析データ\/data\.json$/.test(x.path))) {
+    const dir = f.path.slice(0, f.path.lastIndexOf('/'));
+    const [univ, subject] = f.path.split('/');
+    try {
+      const raw = JSON.parse(await getText(f));
+      for (const v of Object.values(raw)) {
+        const m = /^(\d+)-(\d+)(.*)$/.exec(v.id || '');
+        if (!m) continue;
+        const it = { ...v, key: `${univ}|${subject}|${+m[1]}`, n: +m[2], sub: m[3] };
+        const k = `${it.key}#${it.n}`;
+        if (!a.byQ.has(k)) a.byQ.set(k, []);
+        a.byQ.get(k).push(it);
+        a.all.push(it);
+      }
+      const cls = fileAt(`${dir}/本質分類.md`);
+      if (cls) for (const line of (await getText(cls)).split('\n')) {
+        const p = line.split('|').map(x => x.trim());
+        if (/^S\d+$/.test(p[1] || '')) a.names[p[1]] = { name: p[2], desc: p[3] || '' };
+      }
+    } catch { /* 読めなければ無視 */ }
+  }
+  S.analysis = a;
+}
+export const analysisOf = (key, n) => S.analysis.byQ.get(`${key}#${n}`) || [];
+
 // 大問数（教科ごとに設定。数学は5題が初期値）
 export const qnFor = (univ, subject) => {
   const v = S.store?.subj(univ, subject).qn;
   return v != null ? +v : subject === '数学' ? 5 : 0;
 };
 export const targetFor = (univ, subject) => +(S.store?.subj(univ, subject).target) || 60;
-export const fieldOf = (key, n) => S.store.data.exams[key]?.qs?.[n]?.field || S.fields[key]?.[n - 1] || '';
+export const fieldOf = (key, n) => S.store.data.exams[key]?.qs?.[n]?.field || S.fields[key]?.[n - 1] || normalizeField(analysisOf(key, n)[0]?.分野);
 
 export function upsertFile(f) {
   const i = S.files.findIndex(x => x.path === f.path);

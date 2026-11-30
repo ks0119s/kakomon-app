@@ -434,3 +434,31 @@ dialog#dlg::backdrop { background: rgba(12, 17, 26, .45); backdrop-filter: blur(
 #toast.show { opacity: 1; transform: translate(-50%, 0); }
 @media (prefers-reduced-motion: reduce) { #toast, .scard, .qc { transition: none; } .scard:hover { transform: none; } }
 @media print { .top, .tabbar, .viewer-bar, #toast { display: none; } }
+
+/* ---- 問題分析（分野・難度・本質） ---- */
+.nando { display: inline-flex; letter-spacing: 1px; font-size: 9px; line-height: 1; color: var(--ink); vertical-align: middle; }
+.nando i { font-style: normal; color: var(--line-2); }
+.qc .qn { position: absolute; left: 10px; bottom: 5px; }
+.qc .qn .nando { font-size: 6px; letter-spacing: .5px; }
+.qr-ana { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+.qr-ana small { flex-basis: 100%; font-size: 12px; color: var(--ink-2); line-height: 1.4; }
+.ess { display: inline-block; font-size: 12px; font-weight: 700; padding: 2px 8px; border: 1px solid var(--line-2); border-radius: 999px; color: var(--ink-2); white-space: nowrap; }
+.ess.main { background: var(--ink); color: var(--surface); border-color: var(--ink); }
+.ana { margin: 12px 0 4px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface-2); }
+.ana-q + .ana-q { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); }
+.ana-sub { margin: 0 0 4px; font-weight: 800; }
+.ana-top { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; }
+.ana-field { font-weight: 800; font-size: 14px; }
+.ana-nando { font-size: 12px; color: var(--ink-2); }
+.ana .nando { font-size: 11px; }
+.ana-topic { margin: 6px 0; font-weight: 700; }
+.ess-row { display: flex; flex-wrap: wrap; gap: 6px; }
+.ana-line { margin: 8px 0 0; font-size: 14px; }
+.ana-dl { margin: 8px 0 0; display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; font-size: 13px; }
+.ana-dl dt { color: var(--ink-2); font-weight: 700; white-space: nowrap; }
+.ana-dl dd { margin: 0; }
+.ana-sim { margin-top: 12px; font-size: 14px; }
+.ana-sim summary { cursor: pointer; font-weight: 700; }
+.ana-sim ul { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 6px; }
+.ana-sim li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
+.ana-sim li span:last-child { flex-basis: 100%; font-size: 12px; color: var(--ink-2); }

@@ -1,5 +1,6 @@
 // 教科ごとのページ（数学は大問・分野まで作り込み）と、大問の記録ダイアログ
 import { S, qnFor, targetFor, fieldOf, limitFor } from './core.js';
+import { analysisBlock, briefOf, nandoDots, essChip } from './analysis.js';
 import { examTitle, splitKey, subjectColor, MATH_FIELDS, fieldShort, fieldVar } from './catalog.js';
 import { STATUS_LABEL, RESULT } from './store.js';
 import { esc, toast, dialog, confirmBox, today, md, uid, pct } from './ui.js';
@@ -63,9 +64,11 @@ function qMatrix(univ, subject, qn, isMath) {
   const rows = exams.map(e => `<tr><th><a href="${href('exam', e.key)}">${e.year ?? '不明'}</a></th>${Array.from({ length: qn }, (_, i) => {
     const n = i + 1, f = isMath ? fieldOf(e.key, n) : '', last = S.store.qLast(e.key, n);
     if (f) present.add(f);
+    const b = isMath ? briefOf(e.key, n) : null;
+    const tip = b ? `${b.topic}（${S.analysis.names[b.ess]?.name || ''}・難度${b.nando}）` : '';
     return `<td><button type="button" class="qc${f ? ' has-f' : ''}${last ? ' r-' + last.result : ''}" data-k="${esc(e.key)}" data-n="${n}" data-f="${esc(f)}"
-      style="${f ? `--fc:${fieldVar(f)}` : ''}" aria-label="${e.year}年 第${n}問 ${esc(f)} ${last ? RESULT[last.result]?.label || '' : '未演習'}">
-      ${f ? `<span class="qf">${esc(fieldShort(f))}</span>` : ''}<span class="qr">${last ? RESULT[last.result]?.mark || '・' : ''}</span></button></td>`;
+      style="${f ? `--fc:${fieldVar(f)}` : ''}" title="${esc(tip)}" aria-label="${e.year}年 第${n}問 ${esc(f)}${b ? ` 難度${b.nando}` : ''} ${last ? RESULT[last.result]?.label || '' : '未演習'}">
+      ${f ? `<span class="qf">${esc(fieldShort(f))}</span>` : ''}${b ? `<span class="qn" aria-hidden="true">${nandoDots(b.nando)}</span>` : ''}<span class="qr">${last ? RESULT[last.result]?.mark || '・' : ''}</span></button></td>`;
   }).join('')}</tr>`).join('');
   const chips = isMath && present.size ? `<div class="fchips" role="group" aria-label="分野で絞り込み">
       <button type="button" class="fchip on" data-ff="">すべて</button>
@@ -74,7 +77,7 @@ function qMatrix(univ, subject, qn, isMath) {
   return `${chips}<div class="scroll"><table class="qm">
     <thead><tr><th>年度</th>${Array.from({ length: qn }, (_, i) => `<th>第${i + 1}問</th>`).join('')}</tr></thead>
     <tbody>${rows}</tbody></table></div>
-    <p class="hint">マスを押すと、その大問の結果・時間・分野を記録できます。${isMath && !present.size ? '分野は「Claudeに分類してもらう」か、記録のときに選べます。' : ''}</p>`;
+    <p class="hint">マスを押すと、その大問の結果・時間・分野を記録できます。${isMath ? '点は難度（4が最難）。マスに触れると題材と本質が出ます。' : ''}${isMath && !present.size ? '分野は「Claudeに分類してもらう」か、記録のときに選べます。' : ''}</p>`;
 }
 
 function fieldRows(univ, subject, qn) {
@@ -316,6 +319,7 @@ export async function qDialog(key, n) {
   const v = await dialog(`<div class="qd" style="--sc:${subjectColor(subject)}">
     <div class="qd-head"><span>${esc(univ)} ${esc(subject)} ${year ?? ''}年</span><h2>第${n}問</h2></div>
     ${exam ? `<div class="row"><a class="btn" href="${href('file', exam.files[0].path)}">問題PDFを開く</a><span class="muted">目標 ${limit}分</span></div>` : ''}
+    ${isMath ? analysisBlock(key, n) : ''}
     <form id="qf" class="form">
       ${isMath ? `<fieldset class="chips"><legend>分野</legend>${MATH_FIELDS.map(f => `<label class="chip"><input type="radio" name="field" value="${esc(f.name)}"${f.name === field ? ' checked' : ''}><span style="--fc:${fieldVar(f.name)}">${esc(f.name)}</span></label>`).join('')}</fieldset>` : ''}
       <fieldset class="seg"><legend>結果</legend>${Object.entries(RESULT).map(([k, r]) => `<label class="seg-i r-${k}"><input type="radio" name="result" value="${k}"><span><b>${r.mark}</b>${r.label}</span></label>`).join('')}</fieldset>
@@ -337,6 +341,7 @@ export async function qDialog(key, n) {
       close({ fd: new FormData(ev.target) });
     };
     d.querySelectorAll('[data-del]').forEach(b => { b.onclick = () => close({ del: b.dataset.del }); });
+    d.querySelectorAll('.ana-sim a').forEach(a => { a.onclick = () => close(null); });
     const cl = d.querySelector('[data-claude]');
     if (cl) cl.onclick = () => close({ claude: true });
   });
@@ -370,8 +375,9 @@ export function qSection(key) {
     <div class="sec-head"><h2>大問ごと</h2><p>押すと結果・時間${isMath ? '・分野' : ''}を記録できます。</p></div>
     <div class="qlist">${Array.from({ length: qn }, (_, i) => {
       const n = i + 1, f = isMath ? fieldOf(key, n) : '', last = S.store.qLast(key, n), cnt = S.store.qTries(key, n).length;
-      return `<button type="button" class="qrow${last ? ' r-' + last.result : ''}" data-q="${n}" style="${f ? `--fc:${fieldVar(f)}` : ''}">
-        <b>第${n}問</b>${f ? `<span class="qf-chip"><i class="chip-dot" style="background:${fieldVar(f)}"></i>${esc(f)}</span>` : isMath ? '<span class="qf-chip none">分野未設定</span>' : ''}
+      const b = isMath ? briefOf(key, n) : null;
+      return `<button type="button" class="qrow${last ? ' r-' + last.result : ''}${b ? ' has-ana' : ''}" data-q="${n}" style="${f ? `--fc:${fieldVar(f)}` : ''}">
+        <b>第${n}問</b>${b ? `<span class="qr-ana">${nandoDots(b.nando)}${essChip(b.ess, true)}<small>${esc(b.topic)}</small></span>` : ''}${f ? `<span class="qf-chip"><i class="chip-dot" style="background:${fieldVar(f)}"></i>${esc(f)}</span>` : isMath ? '<span class="qf-chip none">分野未設定</span>' : ''}
         <span class="qr-mark">${last ? `${RESULT[last.result]?.mark || '・'} ${RESULT[last.result]?.label || ''}` : '未演習'}</span>
         <span class="qr-meta">${last ? `${md(last.date)}${last.minutes ? `・${esc(last.minutes)}分` : ''}${cnt > 1 ? `・${cnt}回目` : ''}` : ''}</span></button>`;
     }).join('')}</div>

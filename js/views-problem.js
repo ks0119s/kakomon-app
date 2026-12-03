@@ -8,7 +8,7 @@ import { qDialog, subjHref } from './views-subject.js';
 import { submitJob } from './views-more.js';
 import { buildSimilarJob } from './claude.js';
 import { qHref, subLabel } from './analysis.js';
-import { headMeta, tabBar, bindTabs, tabFromArg, analysisPane, similarPane, simCount, bindSims, hydrate, problemText } from './problem-parts.js';
+import { headMeta, tabBar, bindTabs, tabFromArg, analysisPane, similarPane, simCount, bindSims, hydrate, problemText, fetchProblemText, TEXT_BRANCH } from './problem-parts.js';
 
 const href = (name, arg = '') => `#/${name}${arg !== '' ? '/' + encodeURIComponent(arg) : ''}`;
 
@@ -59,7 +59,7 @@ export function problemView(el, arg) {
   <div class="pv-pane" data-pane="sim">${similarPane(items, { mark, after: findMore })}</div>` : ''}
 
   <div class="pv-pane" data-pane="text"><section class="pv-text">
-    <div id="ptext" class="md">${textFile ? '<p class="muted">問題文を読み込んでいます…</p>' : '<p class="muted">問題文のテキストはまだありません。問題PDFを開いてください。</p>'}</div>
+    <div id="ptext" class="md"><p class="muted">問題文を読み込んでいます…</p></div>
     ${exam ? `<p><a class="btn sm" href="${href('file', exam.files[0].path)}">問題PDFを開く</a></p>` : ''}
   </section></div>
 
@@ -77,11 +77,13 @@ export function problemView(el, arg) {
   (async () => {
     try {
       await hydrate(el, () => alive);
-      if (textFile && alive) {
-        const t = problemText(await getText(textFile), n);
-        if (!alive) return;
-        el.querySelector('#ptext').innerHTML = t ? renderMarkdown(t) : '<p class="muted">この大問の問題文が見つかりません。問題PDFを開いてください。</p>';
-      }
+      if (!alive) return;
+      // 一橋大は main（一覧にある）、ほかの大学は書き起こし用のブランチから読む
+      const all = textFile ? await getText(textFile) : await fetchProblemText(S.cfg, univ, subject, year, [TEXT_BRANCH]);
+      const t = all ? problemText(all, n) : '';
+      if (!alive) return;
+      el.querySelector('#ptext').innerHTML = t ? renderMarkdown(t)
+        : `<p class="muted">${all ? 'この大問の問題文が見つかりません。' : '問題文のテキストはまだありません。'}問題PDFを開いてください。</p>`;
     } catch (e) {
       const p = el.querySelector('#ptext');
       if (p) p.innerHTML = `<p class="muted">問題文を表示できません：${esc(e.message || e)}</p>`;

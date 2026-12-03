@@ -443,7 +443,7 @@ export function settingsView(el) {
   </section>
   <section class="narrow">
     <h2>類題検索モード（ほかの人に配る用）</h2>
-    <p>一橋大・東京大・京都大などの分析済みの問題を、トークンなしで見られるページです。問題を選ぶと分析と類題が出ます。記録・PDF・問題文・答え・設定には入れません。</p>
+    <p>一橋大・東京大・京都大などの分析済みの問題を、トークンなしで見られるページです。問題を選ぶと分析と類題が出ます。ほかの人は記録・PDF・問題文・答え・設定を見られません。このアプリにログインしている端末で開くと、問題文も出ます。</p>
     <div class="row"><input id="shareUrl" readonly value="${esc(new URL('ruidai/', location.href.split('#')[0]).href)}">
       <button class="btn" data-act="share-copy">リンクをコピー</button><a class="btn" href="ruidai/" target="_blank" rel="noopener">開く</a></div>
     <p class="muted">リンクを知っている人なら誰でも見られます。分析データを増やしたあとは、Claudeに「類題検索モードのデータを更新して」と頼むと反映されます。</p>

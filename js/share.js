@@ -4,7 +4,8 @@ import { S, buildAnalysis, qnFor } from './core.js';
 import { esc } from './ui.js';
 import { splitKey, subjectColor, fieldShort, normalizeField, MATH_FIELDS, fieldVar } from './catalog.js';
 import { qHref, levelOf, nandoDots, essChip, essName, fieldOfItem, warmIndex } from './analysis.js';
-import { headMeta, tabBar, bindTabs, tabFromArg, analysisPane, similarPane, simCount, bindSims, hydrate, topicOf, qTitle, fieldColorOf } from './problem-parts.js';
+import { headMeta, tabBar, bindTabs, tabFromArg, analysisPane, similarPane, simCount, bindSims, hydrate, topicOf, qTitle, fieldColorOf, fetchProblemText, problemText, TEXT_BRANCH } from './problem-parts.js';
+import { renderMarkdown } from './md.js';
 
 const view = document.getElementById('view');
 const DATA_URL = new URL('../ruidai/data.json', import.meta.url);
@@ -13,6 +14,15 @@ let univs = [];
 const Q = { q: '', f: '', e: '' }; // 検索の条件（画面を移っても残す）
 
 const fieldName = it => normalizeField(fieldOfItem(it));
+
+// この端末で過去問管理アプリにログインしていれば、その人の非公開リポジトリから問題文を読む（ほかの人には出ない）
+function ownerCfg() {
+  try {
+    const c = JSON.parse(localStorage.getItem('kk-cfg'));
+    return c?.token ? { repo: c.repo || 'ks0119s/b4-kakomon', branch: c.branch || 'main', token: c.token, mainUniv: c.mainUniv || '一橋大' } : null;
+  } catch { return null; }
+}
+const OWNER = ownerCfg();
 const itemsOf = univ => S.analysis.all.filter(it => it.univ === univ);
 
 async function load() {
@@ -61,7 +71,9 @@ function homePage(el, univArg) {
     <div class="sim-filter" role="group" aria-label="大学">${univs.map(u => `<a class="fchip${u === univ ? ' on' : ''}" href="#/u/${encodeURIComponent(u)}">${esc(u)}<small>${itemsOf(u).length}</small></a>`).join('')}</div>
     ${grid(univ)}
   </section>
-  <p class="others">データ：${esc(built)}。各問題の分析（本質・解き方の流れ・設定など）だけを載せています。問題文と答えは入っていないので、各大学の過去問で確かめてください。</p>`;
+  <p class="others">データ：${esc(built)}。各問題の分析（本質・解き方の流れ・設定など）だけを載せています。${OWNER
+    ? 'この端末は過去問管理アプリにログインしているので、問題文も出ます（ほかの人には出ません）。'
+    : '問題文と答えは入っていないので、各大学の過去問で確かめてください。'}</p>`;
 
   const draw = () => {
     const box = el.querySelector('#res');
@@ -129,7 +141,7 @@ function problemPage(el, arg) {
   }
   const qn = qnFor(univ, subject) || 5;
   const has = k => (S.analysis.byQ.get(`${key}#${k}`) || []).length;
-  const tabs = [{ id: 'ana', label: '分析' }, { id: 'sim', label: '類題', count: simCount(items) }];
+  const tabs = [{ id: 'ana', label: '分析' }, { id: 'sim', label: '類題', count: simCount(items) }, ...(OWNER ? [{ id: 'text', label: '問題' }] : [])];
   const cur = tabFromArg(arg, tabs.map(t => t.id));
   document.title = `${univ} ${year}年 第${n}問｜類題検索`;
   el.innerHTML = `<div class="exam-wrap pv" style="--sc:${subjectColor(subject)}">
@@ -142,10 +154,23 @@ function problemPage(el, arg) {
   ${tabBar(tabs, cur)}
   <div class="pv-pane" data-pane="ana">${analysisPane(items)}</div>
   <div class="pv-pane" data-pane="sim">${similarPane(items)}</div>
+  ${OWNER ? '<div class="pv-pane" data-pane="text"><section class="pv-text"><div id="ptext" class="md"><p class="muted">問題文を読み込んでいます…</p></div></section></div>' : ''}
   </div>`;
   bindTabs(el, `#/q/${encodeURIComponent(`${key}|${n}`)}`, tabs, cur);
   bindSims(el);
-  hydrate(el).catch(() => {});
+  hydrate(el).then(async () => {
+    if (!OWNER) return;
+    const box = el.querySelector('#ptext');
+    try {
+      // メインの大学は main、ほかの大学は書き起こし用のブランチを先に見る
+      const all = await fetchProblemText(OWNER, univ, subject, year, univ === OWNER.mainUniv ? [OWNER.branch, TEXT_BRANCH] : [TEXT_BRANCH, OWNER.branch]);
+      const t = all ? problemText(all, n) : '';
+      if (!box.isConnected) return; // 読み込み中に別の問題へ移った
+      box.innerHTML = t ? renderMarkdown(t) : '<p class="muted">この問題の問題文はまだ書き起こしていません。</p>';
+    } catch (e) {
+      if (box.isConnected) box.innerHTML = `<p class="muted">問題文を読み込めません：${esc(e.status === 401 ? '過去問管理アプリでトークンを入れ直してください' : e.message || e)}</p>`;
+    }
+  }).catch(() => {});
 }
 
 function render() {

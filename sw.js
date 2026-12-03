@@ -1,5 +1,5 @@
 // 起動を速くするためのキャッシュ（アプリ本体だけ。GitHub や Claude への通信には触らない）
-const VER = 'kk-v5';
+const VER = 'kk-v6';
 const SHELL = ['./', 'index.html', 'style.css', 'manifest.webmanifest', 'icon.svg'];
 const isLib = u => /\/lib\//.test(u.pathname);
 

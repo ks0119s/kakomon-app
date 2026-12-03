@@ -1,6 +1,7 @@
 // 1問の分析ページの部品。自分用のアプリと、ほかの人に配る類題検索モードの両方で使う
 // （記録・PDF・GitHub には触らない）
 import { esc } from './ui.js';
+import { GitHub } from './gh.js';
 import { splitKey, normalizeField, fieldVar } from './catalog.js';
 import { qHref, levelOf, nandoDots, essChip, similarList, bandOf, stars, fieldOfItem, subLabel } from './analysis.js';
 import { loadLib } from './libs.js';
@@ -209,6 +210,27 @@ export async function hydrate(el, alive = () => true) {
   await loadLib('md');
   if (!alive()) return;
   for (const r of el.querySelectorAll('.rich')) r.innerHTML = renderMarkdown(r.textContent).replace(/^<p>([\s\S]*)<\/p>\s*$/, '$1');
+}
+
+// 問題文（非公開リポジトリから読む。公開データには入れない）
+// 一橋大は main、ほかの大学の書き起こしはブランチ ikkyo-math-saibunseki にある
+export const TEXT_BRANCH = 'ikkyo-math-saibunseki';
+const textCache = new Map();
+export function fetchProblemText(cfg, univ, subject, year, branches = [cfg.branch || 'main', TEXT_BRANCH]) {
+  const path = `${univ}/${subject}/問題文/${year}.md`;
+  const k = `${path}@${branches.join(',')}`;
+  if (!textCache.has(k)) {
+    const p = (async () => {
+      for (const branch of branches) {
+        const r = await new GitHub({ ...cfg, branch }).getText(path);
+        if (r) return r.text;
+      }
+      return null;
+    })();
+    textCache.set(k, p);
+    p.catch(() => textCache.delete(k));
+  }
+  return textCache.get(k);
 }
 
 // 問題文.md から「## n」の部分を取り出す

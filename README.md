@@ -23,7 +23,8 @@
 `ruidai/`（`https://<ユーザー名>.github.io/kakomon-app/ruidai/`）は、トークンなしで開ける別のページ。
 分析済みの全大学の問題を選ぶと、分析と大学をまたいだ類題が出る。ことば・分野・本質でも探せる。
 
-- 読むのは `ruidai/data.json` だけ。GitHub の非公開リポジトリ・記録・PDF・設定には一切触らない
+- 読むのは `ruidai/data.json` だけ。記録・PDF・設定には一切触らない
+- 過去問管理アプリにログインしている端末で開いたときだけ、その端末のトークンで非公開リポジトリから問題文を読んで「問題」タブに出す（一橋大は main、ほかの大学はブランチ `ikkyo-math-saibunseki` の `<大学>/数学/問題文/<年度>.md`）。ほかの人には出ない
 - `ruidai/data.json` は公開される。`tools/build_ruidai.py` が分析に使う項目だけを残して作る（問題文・答え・記録は入れない）
 - 分析データを増やしたら作り直す：`python3 tools/build_ruidai.py <非公開リポジトリのパス>` → `ruidai/data.json` をコミット
 

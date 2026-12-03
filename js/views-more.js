@@ -421,6 +421,7 @@ export function uploadView(el) {
 // =========================================================
 // 設定
 // =========================================================
+const PASS_PATH = 'kakomon-data/類題検索の合言葉.txt';
 export function settingsView(el) {
   const c = S.cfg;
   const subs = [...new Set([...Object.keys(DEFAULT_LIMITS), ...S.cat.exams.map(e => e.subject)])];
@@ -446,7 +447,9 @@ export function settingsView(el) {
     <p>一橋大・東京大・京都大などの分析済みの問題を、トークンなしで見られるページです。問題を選ぶと分析と類題が出ます。ほかの人は記録・PDF・問題文・答え・設定を見られません。このアプリにログインしている端末で開くと、問題文も出ます。</p>
     <div class="row"><input id="shareUrl" readonly value="${esc(new URL('ruidai/', location.href.split('#')[0]).href)}">
       <button class="btn" data-act="share-copy">リンクをコピー</button><a class="btn" href="ruidai/" target="_blank" rel="noopener">開く</a></div>
-    <p class="muted">リンクを知っている人なら誰でも見られます。分析データを増やしたあとは、Claudeに「類題検索モードのデータを更新して」と頼むと反映されます。</p>
+    <p>問題文の合言葉：<b id="sharePass">${fileAt(PASS_PATH) ? '読み込んでいます…' : 'まだありません'}</b>
+      ${fileAt(PASS_PATH) ? '<button class="btn sm" data-act="pass-copy">合言葉をコピー</button>' : ''}</p>
+    <p class="muted">リンクを知っている人なら誰でも、分析と類題を見られます。問題文は合言葉を入れた人だけが見られます。分析データを増やしたときや合言葉を変えたいときは、Claudeに「類題検索モードのデータを更新して」「合言葉を変えて」と頼んでください。</p>
   </section>
   <section class="narrow">
     <h2>そのほか</h2>
@@ -457,6 +460,7 @@ export function settingsView(el) {
     </div>
     <p class="muted">記録は ${esc(c.repo)} の kakomon-data/records.json に保存され、どの端末からでも同じ内容が見られます。</p>
   </section>`;
+  if (fileAt(PASS_PATH)) getText(PASS_PATH).then(t => { const b = el.querySelector('#sharePass'); if (b) b.textContent = t.trim(); }).catch(() => {});
   el.querySelector('#sf').onsubmit = e => {
     e.preventDefault();
     const fd = new FormData(e.target);
@@ -475,6 +479,7 @@ export function settingsView(el) {
       if (fileAt('CLAUDE.md') && !(await confirmBox('CLAUDE.md をアプリの標準内容で上書きしますか？', '上書き'))) return;
       try { await uploadText('CLAUDE.md', claudeMd(c.mainUniv), 'アプリ: CLAUDE.md を更新'); toast('保存しました'); S.rerender(true); } catch (err) { toast(err.message); }
     }
+    if (t.dataset.act === 'pass-copy') { toast((await copyText(el.querySelector('#sharePass').textContent)) ? 'コピーしました' : 'コピーできませんでした'); return; }
     if (t.dataset.act === 'share-copy') { toast((await copyText(el.querySelector('#shareUrl').value)) ? 'コピーしました' : 'コピーできませんでした'); return; }
     if (t.dataset.act === 'cache') { try { await caches.delete('kk-blobs'); } catch { /* ignore */ } toast('消しました'); }
     if (t.dataset.act === 'out') {

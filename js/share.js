@@ -1,15 +1,19 @@
 // 類題検索モード（ほかの人に配る用）
-// 公開用の分析データ ruidai/data.json だけを読む。GitHub・記録・PDF・設定には一切触らない
+// 公開用の分析データ ruidai/data.json を読む。記録・PDF・設定には一切触らない。
+// 問題文は、合言葉で暗号化した ruidai/texts.enc.json を、合言葉を入れた人だけが開ける
+// （過去問管理アプリにログインしている端末なら、合言葉なしで非公開リポジトリから読む）
 import { S, buildAnalysis, qnFor } from './core.js';
 import { esc } from './ui.js';
 import { splitKey, subjectColor, fieldShort, normalizeField, MATH_FIELDS, fieldVar } from './catalog.js';
 import { qHref, levelOf, nandoDots, essChip, essName, fieldOfItem, warmIndex } from './analysis.js';
 import { headMeta, tabBar, bindTabs, tabFromArg, analysisPane, similarPane, simCount, bindSims, hydrate, topicOf, qTitle, fieldColorOf, fetchProblemText, problemText, TEXT_BRANCH } from './problem-parts.js';
 import { renderMarkdown } from './md.js';
+import { loadLib } from './libs.js';
 
 const view = document.getElementById('view');
 const DATA_URL = new URL('../ruidai/data.json', import.meta.url);
 let built = '';
+let textsFile = ''; // 暗号化した問題文のファイル名（data.json の texts）
 let univs = [];
 const Q = { q: '', f: '', e: '' }; // 検索の条件（画面を移っても残す）
 
@@ -23,6 +27,40 @@ function ownerCfg() {
   } catch { return null; }
 }
 const OWNER = ownerCfg();
+
+// ---------- 合言葉で問題文を開く ----------
+const PASS_KEY = 'ruidai-pass';
+let TEXTS = null; // { "大学|科目|年度": 問題文.md }
+let unlocking = null;
+const savedPass = () => { try { return localStorage.getItem(PASS_KEY) || ''; } catch { return ''; } };
+const forgetPass = () => { try { localStorage.removeItem(PASS_KEY); } catch { /* 使えない環境 */ } TEXTS = null; unlocking = null; };
+
+async function unlock(pass) {
+  const res = await fetch(new URL(textsFile, DATA_URL), { cache: 'no-cache' });
+  if (!res.ok) throw new Error(`問題文を読み込めません（${res.status}）`);
+  const enc = await res.json();
+  const b = x => Uint8Array.from(atob(x), c => c.charCodeAt(0));
+  // build_ruidai.py と同じ：全角・半角をそろえ、前後の空白を消し、小文字にする
+  const raw = new TextEncoder().encode(String(pass).normalize('NFKC').trim().toLowerCase());
+  const base = await crypto.subtle.importKey('raw', raw, 'PBKDF2', false, ['deriveKey']);
+  const key = await crypto.subtle.deriveKey({ name: 'PBKDF2', salt: b(enc.salt), iterations: enc.iter, hash: 'SHA-256' }, base, { name: 'AES-GCM', length: 256 }, false, ['decrypt']);
+  let plain;
+  try { plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b(enc.iv) }, key, b(enc.data)); } catch {
+    const e = new Error('合言葉が違います');
+    e.wrong = true;
+    throw e;
+  }
+  TEXTS = JSON.parse(new TextDecoder().decode(plain));
+  return TEXTS;
+}
+// この端末に入れてある合言葉で開く（合言葉が変わっていたら忘れる）
+function ensureTexts() {
+  if (TEXTS) return Promise.resolve(TEXTS);
+  const p = savedPass();
+  if (!p || !textsFile) return Promise.resolve(null);
+  if (!unlocking) unlocking = unlock(p).catch(e => { if (e.wrong) forgetPass(); unlocking = null; return null; });
+  return unlocking;
+}
 const itemsOf = univ => S.analysis.all.filter(it => it.univ === univ);
 
 async function load() {
@@ -31,6 +69,7 @@ async function load() {
   if (!res.ok) throw new Error(`データを読み込めません（${res.status}）`);
   const data = await res.json();
   built = data.built || '';
+  textsFile = data.texts || '';
   S.analysis = buildAnalysis(data.sources || [], data.names || {});
   univs = [...new Set(S.analysis.all.map(it => it.univ))];
   warmIndex();
@@ -42,6 +81,7 @@ function route() {
   const name = i < 0 ? h : h.slice(0, i);
   let arg = i < 0 ? '' : h.slice(i + 1);
   try { arg = decodeURIComponent(arg); } catch { /* そのまま */ }
+  view.onclick = null;
   if (name === 'q') return problemPage(view, arg);
   return homePage(view, name === 'u' ? arg : '');
 }
@@ -71,9 +111,11 @@ function homePage(el, univArg) {
     <div class="sim-filter" role="group" aria-label="大学">${univs.map(u => `<a class="fchip${u === univ ? ' on' : ''}" href="#/u/${encodeURIComponent(u)}">${esc(u)}<small>${itemsOf(u).length}</small></a>`).join('')}</div>
     ${grid(univ)}
   </section>
-  <p class="others">データ：${esc(built)}。各問題の分析（本質・解き方の流れ・設定など）だけを載せています。${OWNER
-    ? 'この端末は過去問管理アプリにログインしているので、問題文も出ます（ほかの人には出ません）。'
-    : '問題文と答えは入っていないので、各大学の過去問で確かめてください。'}</p>`;
+  <p class="others">データ：${esc(built)}。各問題の分析（本質・解き方の流れ・設定など）と類題を載せています。${savedPass()
+    ? 'この端末には合言葉が入っているので、問題文も出ます。<button type="button" class="linkbtn" data-forget>この端末から合言葉を消す</button>'
+    : OWNER ? 'この端末は過去問管理アプリにログインしているので、問題文も出ます。'
+      : textsFile ? '問題文は、合言葉を知っている人だけが問題のページで見られます。' : '問題文と答えは入っていないので、各大学の過去問で確かめてください。'}</p>`;
+  el.onclick = e => { if (e.target.closest('[data-forget]')) { forgetPass(); render(); } };
 
   const draw = () => {
     const box = el.querySelector('#res');
@@ -141,8 +183,9 @@ function problemPage(el, arg) {
   }
   const qn = qnFor(univ, subject) || 5;
   const has = k => (S.analysis.byQ.get(`${key}#${k}`) || []).length;
-  const tabs = [{ id: 'ana', label: '分析' }, { id: 'sim', label: '類題', count: simCount(items) }, ...(OWNER ? [{ id: 'text', label: '問題' }] : [])];
+  const tabs = [{ id: 'ana', label: '問題と分析' }, { id: 'sim', label: '類題', count: simCount(items) }];
   const cur = tabFromArg(arg, tabs.map(t => t.id));
+  const canText = OWNER || textsFile;
   document.title = `${univ} ${year}年 第${n}問｜類題検索`;
   el.innerHTML = `<div class="exam-wrap pv" style="--sc:${subjectColor(subject)}">
   <header class="exam-head">
@@ -152,25 +195,69 @@ function problemPage(el, arg) {
     <p class="pager">${n > 1 && has(n - 1) ? `<a href="${qHref(key, n - 1)}">← 第${n - 1}問</a>` : '<span></span>'}${n < qn && has(n + 1) ? `<a href="${qHref(key, n + 1)}">第${n + 1}問 →</a>` : ''}</p>
   </header>
   ${tabBar(tabs, cur)}
-  <div class="pv-pane" data-pane="ana">${analysisPane(items)}</div>
+  <div class="pv-pane" data-pane="ana">
+    ${canText ? '<section class="pv-text"><h2>問題</h2><div id="ptext" class="md"><p class="muted">問題文を読み込んでいます…</p></div></section>' : ''}
+    ${analysisPane(items)}
+  </div>
   <div class="pv-pane" data-pane="sim">${similarPane(items)}</div>
-  ${OWNER ? '<div class="pv-pane" data-pane="text"><section class="pv-text"><div id="ptext" class="md"><p class="muted">問題文を読み込んでいます…</p></div></section></div>' : ''}
   </div>`;
   bindTabs(el, `#/q/${encodeURIComponent(`${key}|${n}`)}`, tabs, cur);
   bindSims(el);
-  hydrate(el).then(async () => {
-    if (!OWNER) return;
-    const box = el.querySelector('#ptext');
-    try {
-      // メインの大学は main、ほかの大学は書き起こし用のブランチを先に見る
-      const all = await fetchProblemText(OWNER, univ, subject, year, univ === OWNER.mainUniv ? [OWNER.branch, TEXT_BRANCH] : [TEXT_BRANCH, OWNER.branch]);
-      const t = all ? problemText(all, n) : '';
-      if (!box.isConnected) return; // 読み込み中に別の問題へ移った
-      box.innerHTML = t ? renderMarkdown(t) : '<p class="muted">この問題の問題文はまだ書き起こしていません。</p>';
-    } catch (e) {
-      if (box.isConnected) box.innerHTML = `<p class="muted">問題文を読み込めません：${esc(e.status === 401 ? '過去問管理アプリでトークンを入れ直してください' : e.message || e)}</p>`;
+  hydrate(el).catch(() => {});
+  const box = el.querySelector('#ptext');
+  if (box) showText(box, { univ, subject, year, n });
+}
+
+// 問題文：合言葉で開いたもの → ログインしている端末なら非公開リポジトリ → どちらもなければ合言葉の入力欄
+async function showText(box, q) {
+  const put = all => {
+    const t = all ? problemText(all, q.n) : '';
+    box.innerHTML = t ? renderMarkdown(t) : '<p class="muted">この問題の問題文はまだ書き起こしていません。</p>';
+  };
+  try {
+    await loadLib('md');
+    const texts = await ensureTexts();
+    if (!box.isConnected) return; // 読み込み中に別の問題へ移った
+    if (texts) return put(texts[`${q.univ}|${q.subject}|${q.year}`]);
+    if (OWNER) {
+      try {
+        // メインの大学は main、ほかの大学は書き起こし用のブランチを先に見る
+        const all = await fetchProblemText(OWNER, q.univ, q.subject, q.year, q.univ === OWNER.mainUniv ? [OWNER.branch, TEXT_BRANCH] : [TEXT_BRANCH, OWNER.branch]);
+        if (box.isConnected) put(all);
+        return;
+      } catch (e) {
+        if (!textsFile) throw e; // トークンが切れていても、合言葉があればそちらで開ける
+      }
     }
-  }).catch(() => {});
+    if (box.isConnected) passForm(box, () => showText(box, q));
+  } catch (e) {
+    if (box.isConnected) box.innerHTML = `<p class="muted">問題文を読み込めません：${esc(e.status === 401 ? '過去問管理アプリでトークンを入れ直してください' : e.message || e)}</p>`;
+  }
+}
+
+function passForm(box, done) {
+  box.innerHTML = `<form class="passf">
+    <p class="muted">問題文は、合言葉を知っている人だけが見られます。一度入れると、この端末では次から入れずに見られます。</p>
+    <div class="pass-row">
+      <input name="pass" type="text" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="合言葉" aria-label="合言葉" required>
+      <button class="btn primary">見る</button>
+    </div>
+    <p class="msg" role="status"></p>
+  </form>`;
+  const f = box.querySelector('form');
+  f.onsubmit = async e => {
+    e.preventDefault();
+    const pass = f.pass.value;
+    const msg = f.querySelector('.msg');
+    msg.textContent = '確かめています…';
+    try {
+      await unlock(pass);
+      try { localStorage.setItem(PASS_KEY, pass); } catch { /* 保存できない環境では、このページを開いている間だけ */ }
+      done();
+    } catch (err) {
+      msg.textContent = err.wrong ? '合言葉が違います。もう一度入れてください。' : err.message;
+    }
+  };
 }
 
 function render() {

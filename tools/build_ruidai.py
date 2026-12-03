@@ -1,18 +1,31 @@
 #!/usr/bin/env python3
-"""類題検索モード（ほかの人に配る用）のデータ ruidai/data.json を作る。
+"""類題検索モード（ほかの人に配る用）のデータを作る。
 
 使い方（kakomon-app のフォルダで）:
-    python3 tools/build_ruidai.py <過去問リポジトリ（b4-kakomon）のパス> [出力先]
+    git -C <過去問リポジトリのパス> fetch origin ikkyo-math-saibunseki
+    python3 tools/build_ruidai.py <過去問リポジトリ（b4-kakomon）のパス> [出力先のフォルダ]
 
-<大学>/<科目>/分析データ/ の data.json・類題カード.json と、本質分類.md を読み、
-分析と類題に使う項目だけを残して1つのファイルにまとめる。
-問題文・答え・PDF・演習の記録は入れない（このファイルは公開される）。
+ruidai/data.json：<大学>/<科目>/分析データ/ の data.json・類題カード.json と、本質分類.md から、
+  分析と類題に使う項目だけを残してまとめる。答え・PDF・演習の記録は入れない（このファイルは公開される）。
+ruidai/texts.enc.json：問題文（一橋大は main、ほかの大学はブランチ ikkyo-math-saibunseki の
+  <大学>/<科目>/問題文/<年度>.md）を、合言葉（kakomon-data/類題検索の合言葉.txt）で暗号化したもの。
+  合言葉を知っている人だけがページで読める（PBKDF2-SHA256 で鍵を作り、AES-GCM で暗号化）。
+  合言葉のファイルがなければ作らない。暗号化には cryptography が要る（pip install cryptography）。
 """
+import base64
 import datetime
+import hashlib
 import json
+import os
 import pathlib
 import re
+import subprocess
 import sys
+import unicodedata
+
+TEXT_BRANCH = 'ikkyo-math-saibunseki'
+PASS_FILE = 'kakomon-data/類題検索の合言葉.txt'
+ITER = 300000
 
 MAIN = '一橋大'
 # data.json のうち、分析ページと類題の計算に使う項目
@@ -40,7 +53,7 @@ def main():
     if len(sys.argv) < 2:
         sys.exit(__doc__)
     repo = pathlib.Path(sys.argv[1])
-    out = pathlib.Path(sys.argv[2]) if len(sys.argv) > 2 else pathlib.Path(__file__).resolve().parent.parent / 'ruidai' / 'data.json'
+    out_dir = pathlib.Path(sys.argv[2]) if len(sys.argv) > 2 else pathlib.Path(__file__).resolve().parent.parent / 'ruidai'
     sources, names = [], {}
     paths = sorted(repo.glob('*/*/分析データ/data.json'), key=lambda p: (p.parts[-4] != MAIN, p.parts[-4]))
     for path in paths:
@@ -66,9 +79,63 @@ def main():
         sources.append({'univ': univ, 'subject': subject, 'data': d_out, 'cards': {'problems': p_out, '組': cards.get('組') or []}})
         print(f'{univ} {subject}: {len(d_out)}問', file=sys.stderr)
     bundle = {'built': datetime.date.today().isoformat(), 'names': names, 'sources': sources}
-    out.parent.mkdir(parents=True, exist_ok=True)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    enc_path = out_dir / 'texts.enc.json'
+    pass_path = repo / PASS_FILE
+    if pass_path.exists() and pass_path.read_text(encoding='utf-8').strip():
+        texts = collect_texts(repo, [(s['univ'], s['subject']) for s in sources])
+        enc_path.write_text(json.dumps(encrypt(texts, pass_path.read_text(encoding='utf-8')), separators=(',', ':')), encoding='utf-8')
+        bundle['texts'] = enc_path.name
+        print(f'{enc_path}  問題文 {len(texts)}年度ぶん  {enc_path.stat().st_size // 1024}KB', file=sys.stderr)
+    elif enc_path.exists():
+        enc_path.unlink()
+    out = out_dir / 'data.json'
     out.write_text(json.dumps(bundle, ensure_ascii=False, separators=(',', ':')), encoding='utf-8')
     print(f'{out}  {out.stat().st_size // 1024}KB', file=sys.stderr)
+
+
+def git_ref(repo):
+    for ref in (f'origin/{TEXT_BRANCH}', TEXT_BRANCH):
+        if subprocess.run(['git', '-C', str(repo), 'rev-parse', '--verify', '-q', ref], capture_output=True).returncode == 0:
+            return ref
+    return None
+
+
+def collect_texts(repo, pairs):
+    """{"一橋大|数学|2019": "問題文.md の中身", …}。main（作業フォルダ）を先に、なければブランチから"""
+    texts = {}
+    ref = git_ref(repo)
+    if not ref:
+        print(f'注意：ブランチ {TEXT_BRANCH} が見つからないので、main の問題文だけを入れます（git fetch origin {TEXT_BRANCH}）', file=sys.stderr)
+    for univ, subject in pairs:
+        folder = f'{univ}/{subject}/問題文'
+        for f in sorted((repo / folder).glob('*.md')):
+            if re.fullmatch(r'\d{4}', f.stem):
+                texts[f'{univ}|{subject}|{f.stem}'] = f.read_text(encoding='utf-8')
+        if not ref:
+            continue
+        names = subprocess.run(['git', '-C', str(repo), '-c', 'core.quotepath=off', 'ls-tree', '--name-only', f'{ref}:{folder}'],
+                               capture_output=True, text=True).stdout.split()
+        for name in names:
+            m = re.fullmatch(r'(\d{4})\.md', name)
+            k = f'{univ}|{subject}|{m.group(1)}' if m else None
+            if k and k not in texts:
+                texts[k] = subprocess.run(['git', '-C', str(repo), 'show', f'{ref}:{folder}/{name}'], capture_output=True, check=True).stdout.decode('utf-8')
+    return texts
+
+
+def norm_pass(p):
+    # ページ側（share.js）と同じ：全角・半角をそろえ、前後の空白を消し、小文字にする
+    return unicodedata.normalize('NFKC', p).strip().lower()
+
+
+def encrypt(texts, passphrase):
+    from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+    salt, iv = os.urandom(16), os.urandom(12)
+    key = hashlib.pbkdf2_hmac('sha256', norm_pass(passphrase).encode('utf-8'), salt, ITER, 32)
+    data = AESGCM(key).encrypt(iv, json.dumps(texts, ensure_ascii=False).encode('utf-8'), None)
+    b64 = lambda b: base64.b64encode(b).decode('ascii')
+    return {'alg': 'PBKDF2-SHA256/AES-GCM', 'iter': ITER, 'salt': b64(salt), 'iv': b64(iv), 'data': b64(data)}
 
 
 if __name__ == '__main__':

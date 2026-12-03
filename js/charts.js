@@ -73,28 +73,19 @@ export function lineChart(box, pts, { target, color = 'var(--sc)' } = {}) {
   observers.push(ro);
 }
 
-// 分野別の結果（○△× の積み上げ横棒）。rows: [{ label, swatch, o, t, x, extra }]
+// 分野別の結果（○△× の積み上げ横棒）。rows: [{ label, swatch, o, t, x, count }]
+// 押しても何も出さない（数は棒の右に書いておく）
 export function stackBars(box, rows) {
   const max = Math.max(1, ...rows.map(r => r.o + r.t + r.x));
   box.innerHTML = `<div class="legend-row">
       <span><i class="lg good"></i>○ 完答</span><span><i class="lg warn"></i>△ 部分点</span><span><i class="lg bad"></i>× 解けず</span>
-    </div>` + rows.map((r, i) => {
+    </div>` + rows.map(r => {
     const n = r.o + r.t + r.x;
     const seg = (k, v) => (v ? `<span class="seg ${k}" style="width:${(v / max) * 100}%"></span>` : '');
-    return `<div class="sbar" data-i="${i}">
+    return `<div class="sbar">
       <span class="sbar-l"><i class="chip-dot" style="background:${r.swatch}"></i>${esc(r.label)}</span>
       <span class="sbar-track">${n ? seg('good', r.o) + seg('warn', r.t) + seg('bad', r.x) : '<span class="sbar-empty">未演習</span>'}</span>
-      <span class="sbar-v">${n ? `${Math.round(((r.o + r.t * 0.5) / n) * 100)}%` : '—'}</span>
+      <span class="sbar-v">${n ? `${Math.round(((r.o + r.t * 0.5) / n) * 100)}%` : '—'}<small>${n}/${r.count}題</small></span>
     </div>`;
   }).join('');
-  const show = e => {
-    const row = e.target.closest('.sbar');
-    if (!row) return hideTip();
-    const r = rows[+row.dataset.i];
-    const b = row.querySelector('.sbar-track').getBoundingClientRect();
-    showTip(`<b>${esc(r.label)}</b><br>○ ${r.o}　△ ${r.t}　× ${r.x}${r.extra ? `<br>${esc(r.extra)}` : ''}`, b.left + b.width / 2, b.top);
-  };
-  box.onpointermove = show;
-  box.onpointerdown = show;
-  box.onpointerleave = hideTip;
 }

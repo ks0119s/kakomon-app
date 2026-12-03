@@ -85,41 +85,60 @@ function fillAnalysisKeys(v) {
 // data.json：1問ごとの 分野・本質（主・副）・本質文・最初の一手・題材タグ・決め手タグ など
 // 類題カード.json：構造・設定・特徴A〜D・検索語・一般化・指標（手止まり・計算量など）と、類題の組
 export async function loadAnalysis() {
-  const a = { byQ: new Map(), byUid: new Map(), all: [], names: {}, groups: [], ver: Date.now() };
+  const sources = [];
+  let essText = '';
   for (const f of S.files.filter(x => /\/分析データ\/data\.json$/.test(x.path))) {
     const dir = f.path.slice(0, f.path.lastIndexOf('/'));
     const [univ, subject] = f.path.split('/');
     try {
-      const raw = JSON.parse(await getText(f));
+      const data = JSON.parse(await getText(f));
       let cards = { problems: {}, 組: [] };
       const cf = fileAt(`${dir}/類題カード.json`);
       if (cf) { try { cards = JSON.parse(await getText(cf)); } catch { /* 壊れていれば無視 */ } }
-      for (const v0 of Object.values(raw)) {
-        const v = fillAnalysisKeys(v0);
-        const m = /^(\d+)-(\d+)(.*)$/.exec(v.id || '');
-        if (!m) continue;
-        const it = { ...v, univ, subject, key: `${univ}|${subject}|${+m[1]}`, n: +m[2], sub: m[3], uid: `${univ}|${subject}|${v.id}`, card: cards.problems?.[v.id] || null };
-        const k = `${it.key}#${it.n}`;
-        if (!a.byQ.has(k)) a.byQ.set(k, []);
-        a.byQ.get(k).push(it);
-        a.byUid.set(it.uid, it);
-        a.all.push(it);
-      }
-      // 類題カードに書かれた他大学の類題（例：東京大の問題の「一橋の類題」）。Claude の類似度を、その組の下限点にする
-      for (const [id, c] of Object.entries(cards.problems || {})) for (const r of c.一橋の類題 || []) {
-        const m = /^(\d+)\[(\d+)([^\]]*)\]/.exec(r.問題 || '');
-        if (m && +r.類似度 >= 50) a.groups.push({ 関係: r.関係 || '題材が近い', 共通: '', floor: +r.類似度, uids: [`${univ}|${subject}|${id}`, `一橋大|数学|${m[1]}-${m[2]}${m[3]}`] });
-      }
-      for (const g of cards.組 || []) a.groups.push({ ...g, uids: (g.ids || []).map(id => `${univ}|${subject}|${id}`) });
+      sources.push({ univ, subject, data, cards });
       const cls = fileAt(`${dir}/本質分類.md`);
-      if (cls) for (const line of (await getText(cls)).split('\n')) {
-        const p = line.split('|').map(x => x.trim());
-        if (/^S\d+$/.test(p[1] || '')) a.names[p[1]] = { name: p[2], desc: p[3] || '' };
-      }
+      if (cls) essText += '\n' + await getText(cls);
     } catch { /* 読めなければ無視 */ }
   }
-  S.analysis = a;
+  S.analysis = buildAnalysis(sources, essNames(essText));
   import('./analysis.js').then(m => m.warmIndex()).catch(() => {});
+}
+
+// 本質分類.md の表（| S01 | 名前 | 説明 |）から、記号→名前・説明
+export function essNames(text) {
+  const names = {};
+  for (const line of String(text).split('\n')) {
+    const p = line.split('|').map(x => x.trim());
+    if (/^S\d+$/.test(p[1] || '')) names[p[1]] = { name: p[2], desc: p[3] || '' };
+  }
+  return names;
+}
+
+// 大学ごとの data.json・類題カード.json から、アプリで使う形を作る（類題検索モードでも使う）
+// sources: [{ univ, subject, data, cards }]
+export function buildAnalysis(sources, names = {}) {
+  const a = { byQ: new Map(), byUid: new Map(), all: [], names, groups: [], ver: Date.now() };
+  for (const { univ, subject, data, cards: c0 } of sources) {
+    const cards = c0 || { problems: {}, 組: [] };
+    for (const v0 of Object.values(data || {})) {
+      const v = fillAnalysisKeys(v0);
+      const m = /^(\d+)-(\d+)(.*)$/.exec(v.id || '');
+      if (!m) continue;
+      const it = { ...v, univ, subject, key: `${univ}|${subject}|${+m[1]}`, n: +m[2], sub: m[3], uid: `${univ}|${subject}|${v.id}`, card: cards.problems?.[v.id] || null };
+      const k = `${it.key}#${it.n}`;
+      if (!a.byQ.has(k)) a.byQ.set(k, []);
+      a.byQ.get(k).push(it);
+      a.byUid.set(it.uid, it);
+      a.all.push(it);
+    }
+    // 類題カードに書かれた他大学の類題（例：東京大の問題の「一橋の類題」）。Claude の類似度を、その組の下限点にする
+    for (const [id, c] of Object.entries(cards.problems || {})) for (const r of c.一橋の類題 || []) {
+      const m = /^(\d+)\[(\d+)([^\]]*)\]/.exec(r.問題 || '');
+      if (m && +r.類似度 >= 50) a.groups.push({ 関係: r.関係 || '題材が近い', 共通: '', floor: +r.類似度, uids: [`${univ}|${subject}|${id}`, `一橋大|数学|${m[1]}-${m[2]}${m[3]}`] });
+    }
+    for (const g of cards.組 || []) a.groups.push({ ...g, uids: (g.ids || []).map(id => `${univ}|${subject}|${id}`) });
+  }
+  return a;
 }
 export const analysisOf = (key, n) => S.analysis.byQ.get(`${key}#${n}`) || [];
 

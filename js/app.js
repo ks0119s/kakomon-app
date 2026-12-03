@@ -1,17 +1,22 @@
 // 起動とページ切り替え
 import { S, loadCfg, connect, refresh, loadFields, loadAnalysis } from './core.js';
-import { setupView, homeView, listView, examView, fileView } from './views-main.js';
+import { setupView, homeView, englishView, listView, examView, fileView } from './views-main.js';
 import { claudeView, uploadView, settingsView } from './views-more.js';
 import { $, $$, toast } from './ui.js';
-import { subjectView } from './views-subject.js';
+import { subjectView, mathView } from './views-subject.js';
 import { problemView } from './views-problem.js';
 import { disposeCharts } from './charts.js';
 
 const ROUTES = {
-  '': homeView, list: listView, exam: examView, file: fileView,
+  '': homeView, en: englishView, math: mathView, list: listView, exam: examView, file: fileView,
   claude: claudeView, upload: uploadView, settings: settingsView, setup: setupView, subject: subjectView, q: problemView,
 };
-const NAV = { '': '', subject: '', list: 'list', exam: '-', file: '-', claude: 'claude', upload: 'list', settings: 'settings', setup: 'settings', q: '-' };
+// 下のメニューのどれを光らせるか（教科のページは英語か数学か）
+const bySubject = arg => (/\|英語(\||$)/.test(arg) ? 'en' : /\|数学(\||$)/.test(arg) ? 'math' : '');
+const NAV = {
+  '': () => '', en: () => 'en', math: () => 'math', subject: bySubject, exam: bySubject, q: () => 'math', file: () => '-',
+  list: () => '', claude: () => 'claude', upload: () => '', settings: () => 'settings', setup: () => 'settings',
+};
 
 let cleanup = null;
 
@@ -33,7 +38,8 @@ function render() {
   disposeCharts();
   view.onclick = view.onchange = view.oninput = view.onsubmit = null;
   document.body.dataset.route = name || 'home';
-  for (const a of $$('[data-nav]')) a.classList.toggle('on', a.dataset.nav === NAV[name]);
+  const nav = NAV[name]?.(arg) ?? '';
+  for (const a of $$('[data-nav]')) a.classList.toggle('on', a.dataset.nav === nav);
   try {
     cleanup = ROUTES[name](view, arg);
   } catch (e) {

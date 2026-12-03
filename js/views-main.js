@@ -83,7 +83,8 @@ function examRow(key, extra = '') {
   return `<li><a class="row-link" href="${href('exam', key)}"><i class="sdot" style="background:${subjectColor(subject)}"></i><span class="t">${esc(examTitle(key))}</span>${statusBadge(key)}${extra}</a></li>`;
 }
 
-function subjectCard(univ, subject, big) {
+// 教科カード。opts.href：飛び先（初期値は教科ページ）、opts.title：大きな見出し（初期値は教科名）、opts.tag：見出し横の小さな文字
+function subjectCard(univ, subject, big, opts = {}) {
   const st = subjStats(univ, subject);
   const isMath = subject === '数学';
   let next = '';
@@ -94,69 +95,101 @@ function subjectCard(univ, subject, big) {
     const e = st.exams.find(x => S.store.status(x.key) === 'todo');
     if (e) next = `${e.year ?? ''}年`;
   }
-  return `<a class="scard${big ? ' big' : ''}" href="${subjHref(univ, subject)}" style="--sc:${subjectColor(subject)}">
-    <span class="scard-name">${esc(subject)}${big ? '' : `<small>${esc(univ)}</small>`}</span>
-    <span class="scard-main"><b>${st.years}</b><small> / ${st.total} 年度</small></span>
+  const tag = opts.tag ?? (big ? '' : univ);
+  return `<a class="scard${big ? ' big' : ''}" href="${opts.href || subjHref(univ, subject)}" style="--sc:${subjectColor(subject)}">
+    <span class="scard-name">${esc(opts.title || subject)}${tag ? `<small>${esc(tag)}</small>` : ''}</span>
+    <span class="scard-main"><b>${isMath && st.qn ? st.q.tried : st.years}</b><small> / ${isMath && st.qn ? `${st.total * st.qn} 大問` : `${st.total} 年度`}</small></span>
     ${yearStrip(univ, subject)}
     <span class="scard-kpis">
-      ${isMath && st.qn ? `<span>大問 <b>${st.q.tried}</b>題</span><span>得点率 <b>${st.qRate ?? '—'}${st.qRate != null ? '%' : ''}</b></span>`
+      ${isMath && st.qn ? `<span>得点率 <b>${st.qRate ?? '—'}${st.qRate != null ? '%' : ''}</b></span><span>通しで <b>${st.years}</b>年度</span>`
         : `<span>平均 <b>${st.avg ?? '—'}${st.avg != null ? '%' : ''}</b></span><span>最高 <b>${st.best ?? '—'}${st.best != null ? '%' : ''}</b></span>`}
       ${st.redo ? `<span>やり直し <b>${st.redo}</b></span>` : ''}
     </span>
+    ${opts.note ? `<span class="scard-note">${esc(opts.note)}</span>` : ''}
     ${next ? `<span class="scard-next">次は ${esc(next)}</span>` : ''}
   </a>`;
 }
 
-// ---------- ホーム ----------
-export function homeView(el) {
-  const main = S.cfg.mainUniv;
+// 今日やること（予定日が来た過去問・やり直し・この先の予定）。keep(key) で教科を絞る。何もなければ出さない
+function todoSection(keep = () => true) {
   const t = today();
   const due = [], redos = [];
   for (const [key, r] of Object.entries(S.store.data.exams)) {
-    if (!S.cat.byKey.has(key)) continue;
+    if (!S.cat.byKey.has(key) || !keep(key)) continue;
     if (r.redo) redos.push(key);
     else if (r.nextDate && r.nextDate <= t) due.push(key);
   }
   due.sort((a, b) => S.store.rec(a).nextDate.localeCompare(S.store.rec(b).nextDate));
   const upcoming = Object.entries(S.store.data.exams)
-    .filter(([k, r]) => S.cat.byKey.has(k) && !r.redo && r.nextDate > t)
+    .filter(([k, r]) => S.cat.byKey.has(k) && keep(k) && !r.redo && r.nextDate > t)
     .sort((a, b) => a[1].nextDate.localeCompare(b[1].nextDate)).slice(0, 4).map(([k]) => k);
-  const subs = S.cat.univs.filter(u => u !== main);
-  const mainSubjects = S.cat.subjectsByUniv.get(main) || [];
+  if (!due.length && !redos.length && !upcoming.length) return '';
+  return `<section>
+    <div class="sec-head"><h2>今日やること</h2></div>
+    ${due.length ? `<ul class="rows">${due.map(k => examRow(k)).join('')}</ul>` : '<p class="muted">予定日が来ている過去問はありません。</p>'}
+    ${redos.length ? `<h3>やり直し</h3><ul class="rows">${redos.map(k => examRow(k)).join('')}</ul>` : ''}
+    ${upcoming.length ? `<h3>この先の予定</h3><ul class="rows">${upcoming.map(k => examRow(k)).join('')}</ul>` : ''}
+  </section>`;
+}
+
+const univsOf = subject => S.cat.univs.filter(u => (S.cat.subjectsByUniv.get(u) || []).includes(subject));
+
+// ---------- ホーム：まず英語か数学かを選ぶ ----------
+export function homeView(el) {
+  const main = S.cfg.mainUniv;
+  const t = today();
   const exam = S.cfg.examDate ? new Date(S.cfg.examDate + 'T00:00:00') : null;
   const days = exam ? Math.ceil((exam - new Date(t + 'T00:00:00')) / 864e5) : null;
-  const total = S.cat.exams.filter(e => e.univ === main).length;
-  const done = S.cat.exams.filter(e => e.univ === main && S.store.rec(e.key).attempts?.length).length;
+  const mainSubjects = S.cat.subjectsByUniv.get(main) || [];
+  const enSubs = univsOf('英語').filter(u => u !== main);
+  const rest = [...new Set(S.cat.exams.map(e => e.subject))].filter(x => x !== '英語' && x !== '数学');
+  const pick = subject => {
+    if (mainSubjects.includes(subject)) {
+      return subjectCard(main, subject, true, {
+        href: subject === '英語' ? '#/en' : '#/math', tag: '',
+        note: subject === '英語' && enSubs.length ? `演習用：${enSubs.join('・')}` : '',
+      });
+    }
+    const u = univsOf(subject)[0];
+    return u ? subjectCard(u, subject, true, { href: subject === '英語' ? '#/en' : subjHref(u, subject), tag: u }) : '';
+  };
 
   el.innerHTML = `
   <section class="home-head">
     <div>
       <h1>${esc(main)}</h1>
-      <p class="home-sub">${mainSubjects.map(esc).join('・')}　${done} / ${total} 年度を演習済み</p>
+      <p class="home-sub">教科を選んでください</p>
     </div>
     ${days != null && days >= 0 ? `<p class="count"><span>前期試験 ${md(S.cfg.examDate)} まで</span><b>${days}</b><span>日</span></p>` : ''}
   </section>
-  <section class="shelf">
-    ${mainSubjects.map(s => subjectCard(main, s, true)).join('') || '<p class="muted">PDFがまだありません。<a href="#/upload">アップロード</a></p>'}
+  <section class="shelf pick">
+    ${pick('英語')}${pick('数学')}
+    ${!S.cat.exams.length ? '<p class="muted">PDFがまだありません。<a href="#/upload">アップロード</a></p>' : ''}
   </section>
-  <section class="cols">
-    <div>
-      <div class="sec-head"><h2>今日やること</h2></div>
-      ${due.length ? `<ul class="rows">${due.map(k => examRow(k)).join('')}</ul>` : '<p class="muted">予定日が来ている過去問はありません。過去問のページで「次に解く日」を入れると、ここに出ます。</p>'}
-      ${upcoming.length ? `<h3>この先の予定</h3><ul class="rows">${upcoming.map(k => examRow(k)).join('')}</ul>` : ''}
-    </div>
-    <div>
-      <div class="sec-head"><h2>やり直し</h2></div>
-      ${redos.length ? `<ul class="rows">${redos.map(k => examRow(k)).join('')}</ul>` : '<p class="muted">やり直し中の過去問はありません。</p>'}
-    </div>
-  </section>
-  ${subs.length ? `<section>
-    <div class="sec-head"><h2>サブ（演習用）</h2></div>
-    <div class="shelf small">${subs.flatMap(u => (S.cat.subjectsByUniv.get(u) || []).map(s => subjectCard(u, s, false))).join('')}</div>
-  </section>` : ''}
+  ${todoSection()}
   <section class="quick">
-    <a class="btn" href="#/list">過去問を探す</a>
-    <a class="btn" href="#/upload">アップロード</a>
+    ${rest.map(x => `<a class="btn sm" href="${subjHref(univsOf(x)[0], x)}">${esc(x)}</a>`).join('')}
+    <a class="btn sm" href="#/list">過去問一覧</a>
+    <a class="btn sm" href="#/upload">アップロード</a>
+  </section>`;
+}
+
+// ---------- 英語：一橋大と演習用の大学を並べる ----------
+export function englishView(el) {
+  const main = S.cfg.mainUniv;
+  const univs = univsOf('英語');
+  el.innerHTML = `
+  <section class="hub-head" style="--sc:${subjectColor('英語')}">
+    <h1>英語</h1>
+    <p class="home-sub">${esc(main)}と演習用の大学</p>
+  </section>
+  <section class="shelf">
+    ${univs.map(u => subjectCard(u, '英語', false, { title: u, tag: u === main ? 'メイン' : '演習用' })).join('') || '<p class="muted">英語の過去問がまだありません。<a href="#/upload">アップロード</a></p>'}
+  </section>
+  ${todoSection(k => splitKey(k).subject === '英語')}
+  <section class="quick">
+    <a class="btn sm" href="#/list">過去問一覧</a>
+    <a class="btn sm" href="#/upload">アップロード</a>
   </section>`;
 }
 

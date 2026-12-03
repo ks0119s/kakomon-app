@@ -442,6 +442,13 @@ export function settingsView(el) {
     </form>
   </section>
   <section class="narrow">
+    <h2>類題検索モード（ほかの人に配る用）</h2>
+    <p>一橋大・東京大・京都大などの分析済みの問題を、トークンなしで見られるページです。問題を選ぶと分析と類題が出ます。記録・PDF・問題文・答え・設定には入れません。</p>
+    <div class="row"><input id="shareUrl" readonly value="${esc(new URL('ruidai/', location.href.split('#')[0]).href)}">
+      <button class="btn" data-act="share-copy">リンクをコピー</button><a class="btn" href="ruidai/" target="_blank" rel="noopener">開く</a></div>
+    <p class="muted">リンクを知っている人なら誰でも見られます。分析データを増やしたあとは、Claudeに「類題検索モードのデータを更新して」と頼むと反映されます。</p>
+  </section>
+  <section class="narrow">
     <h2>そのほか</h2>
     <div class="row">
       <button class="btn" data-act="md">CLAUDE.md を${fileAt('CLAUDE.md') ? '更新' : '作成'}</button>
@@ -468,6 +475,7 @@ export function settingsView(el) {
       if (fileAt('CLAUDE.md') && !(await confirmBox('CLAUDE.md をアプリの標準内容で上書きしますか？', '上書き'))) return;
       try { await uploadText('CLAUDE.md', claudeMd(c.mainUniv), 'アプリ: CLAUDE.md を更新'); toast('保存しました'); S.rerender(true); } catch (err) { toast(err.message); }
     }
+    if (t.dataset.act === 'share-copy') { toast((await copyText(el.querySelector('#shareUrl').value)) ? 'コピーしました' : 'コピーできませんでした'); return; }
     if (t.dataset.act === 'cache') { try { await caches.delete('kk-blobs'); } catch { /* ignore */ } toast('消しました'); }
     if (t.dataset.act === 'out') {
       if (!(await confirmBox('この端末からトークンとキャッシュを消してログアウトしますか？（GitHubの記録は残ります）', 'ログアウト'))) return;

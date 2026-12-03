@@ -1,4 +1,4 @@
-// 1問ごとの分析ページ（自分用）。タブ：分析・類題・問題・記録
+// 1問ごとの分析ページ（自分用）。タブ：問題と分析（最初に出す）・類題・記録
 import { S, analysisOf, fileAt, getText, qnFor, fieldOf } from './core.js';
 import { esc, toast, copyText, baseName, confirmBox } from './ui.js';
 import { splitKey, subjectColor, answerType } from './catalog.js';
@@ -33,8 +33,8 @@ export function problemView(el, arg) {
   }
 
   const tabs = [
-    ...(items.length ? [{ id: 'ana', label: '分析' }, { id: 'sim', label: '類題', count: simCount(items) }] : []),
-    { id: 'text', label: '問題' },
+    { id: 'ana', label: items.length ? '問題と分析' : '問題' },
+    ...(items.length ? [{ id: 'sim', label: '類題', count: simCount(items) }] : []),
     { id: 'rec', label: '記録', count: tries.length || null },
   ];
   const cur = tabFromArg(arg, tabs.map(t => t.id));
@@ -55,13 +55,14 @@ export function problemView(el, arg) {
 
   ${tabBar(tabs, cur)}
 
-  ${items.length ? `<div class="pv-pane" data-pane="ana">${analysisPane(items)}</div>
-  <div class="pv-pane" data-pane="sim">${similarPane(items, { mark, after: findMore })}</div>` : ''}
-
-  <div class="pv-pane" data-pane="text"><section class="pv-text">
-    <div id="ptext" class="md"><p class="muted">問題文を読み込んでいます…</p></div>
-    ${exam ? `<p><a class="btn sm" href="${href('file', exam.files[0].path)}">問題PDFを開く</a></p>` : ''}
-  </section></div>
+  <div class="pv-pane" data-pane="ana">
+    <section class="pv-text">
+      <h2>問題</h2>
+      <div id="ptext" class="md"><p class="muted">問題文を読み込んでいます…</p></div>
+    </section>
+    ${analysisPane(items)}
+  </div>
+  ${items.length ? `<div class="pv-pane" data-pane="sim">${similarPane(items, { mark, after: findMore })}</div>` : ''}
 
   <div class="pv-pane" data-pane="rec"><section>
     ${tries.length ? `<ul class="pv-tries">${[...tries].reverse().map(t => `<li><span class="rm r-${esc(t.result)}">${RESULT[t.result]?.mark || '・'}</span><span>${esc(t.date || '日付なし')}${t.score !== '' && t.score != null ? `　${esc(t.score)}/${esc(t.max)}` : ''}${t.minutes ? `　${esc(t.minutes)}分` : ''}${t.memo ? `<small>${esc(t.memo)}</small>` : ''}</span></li>`).join('')}</ul>`

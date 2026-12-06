@@ -84,9 +84,9 @@ export function buildCatalog(files, mainUniv) {
 }
 
 // 答案ファイル名の先頭から種類を判定
-const ANSWER_TYPES = ['自分の答案', '模範解答', '解説', 'Claude解答', '採点', '類題', 'その他'];
+const ANSWER_TYPES = ['自分の答案', '模範解答', '解説', 'Claude解説', 'Claude解答', '採点', '類題', 'その他'];
 // 自分でアップロードする種類（Claude解答・採点・類題は Claude が作る）
-export const USER_ANSWER_TYPES = ANSWER_TYPES.filter(t => !['Claude解答', '採点', '類題'].includes(t));
+export const USER_ANSWER_TYPES = ANSWER_TYPES.filter(t => !['Claude解説', 'Claude解答', '採点', '類題'].includes(t));
 export function answerType(path) {
   const n = path.split('/').pop();
   return ANSWER_TYPES.find(t => n.startsWith(t)) || 'その他';

@@ -7,7 +7,7 @@ import { href, subjHref, qHref } from './routes.js';
 import { subLabel } from './analysis.js';
 import { headMeta, tabBar, bindTabs, tabFromArg, analysisPane, similarPane, simCount, bindSims, hydrate, problemText, fetchProblemText, TEXT_BRANCH } from './problem-parts.js';
 import { qDialog, resultMark, tryLine } from './qrecord.js';
-import { submitJob } from './views-claude.js';
+import { submitJob, claudeJobDialog } from './views-claude.js';
 import { buildSimilarJob } from './claude.js';
 
 export function problemView(el, arg) {
@@ -21,7 +21,7 @@ export function problemView(el, arg) {
   const qn = qnFor(univ, subject) || 5;
   const tries = S.store.qTries(key, n);
   const last = tries[tries.length - 1];
-  const answers = (S.cat.answers.get(key) || []).filter(f => ['解説', 'Claude解答', '模範解答', '類題'].includes(answerType(f.path)))
+  const answers = (S.cat.answers.get(key) || []).filter(f => ['解説', 'Claude解説', 'Claude解答', '模範解答', '類題'].includes(answerType(f.path)))
     .filter(f => !/第\d+問/.test(baseName(f.path)) || baseName(f.path).includes(`第${n}問`));
   const textFile = fileAt(`${univ}/${subject}/問題文/${year}.md`);
 
@@ -46,6 +46,7 @@ export function problemView(el, arg) {
     <div class="pv-acts">
       <button class="btn sm primary" data-act="rec">結果を記録</button>
       ${exam ? `<a class="btn sm" href="${href('file', exam.files[0].path)}">問題PDF</a>` : ''}
+      ${exam ? '<button class="btn sm" data-act="explain">Claudeに詳しい解説を作ってもらう</button>' : ''}
       ${answers.map(f => `<a class="btn sm" href="${href('file', f.path)}">${esc(answerType(f.path))}${/第\d+問/.test(baseName(f.path)) ? '' : `（${year}年）`}</a>`).join('')}
     </div>
     <p class="pager">${n > 1 ? `<a href="${qHref(key, n - 1)}">← 第${n - 1}問</a>` : '<span></span>'}${n < qn ? `<a href="${qHref(key, n + 1)}">第${n + 1}問 →</a>` : ''}</p>
@@ -93,6 +94,11 @@ export function problemView(el, arg) {
     const t = e.target.closest('[data-act], [data-copy], [data-ask]');
     if (!t) return;
     if (t.dataset.act === 'rec') { await qDialog(key, n); return; }
+    if (t.dataset.act === 'explain') {
+      const dir = `${univ}/${subject}`;
+      const inputs = [textFile?.path, fileAt(`${dir}/分析データ/類題カード.json`)?.path, exam?.files[0]?.path].filter(Boolean);
+      return claudeJobDialog({ kind: 'explain', key, n, inputs });
+    }
     if (t.dataset.copy != null) { copyToast(t.dataset.copy); return; }
     if (t.dataset.ask != null) {
       const it = items.find(x => x.uid === t.dataset.ask) || items[0];

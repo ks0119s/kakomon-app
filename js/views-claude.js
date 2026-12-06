@@ -3,7 +3,7 @@ import { S, getBytes, getText, uploadText, deletePath, limitFor } from './core.j
 import { b64FromBytes } from './gh.js';
 import { examTitle, answerType, SUBJECTS, REQ_DIR } from './catalog.js';
 import { esc, toast, dialog, confirmBox, ext, baseName, copyToast, nowText } from './ui.js';
-import { buildAnswerJob, buildGradeJob, buildMockJob, buildFreeJob, requestFile, requestPath, parseRequest, claudePrompt, apiSystem, callClaude } from './claude.js';
+import { buildAnswerJob, buildExplainJob, buildGradeJob, buildMockJob, buildFreeJob, requestFile, requestPath, parseRequest, claudePrompt, apiSystem, callClaude } from './claude.js';
 import { href } from './routes.js';
 
 const MIME = { pdf: 'application/pdf', jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp', gif: 'image/gif' };
@@ -11,7 +11,7 @@ const MIME = { pdf: 'application/pdf', jpg: 'image/jpeg', jpeg: 'image/jpeg', pn
 // =========================================================
 // Claude への依頼ダイアログ
 // =========================================================
-export async function claudeJobDialog({ kind, key, scope = '' }) {
+export async function claudeJobDialog({ kind, key, scope = '', n = 0, inputs = [] }) {
   const exam = key ? S.cat.byKey.get(key) : null;
   const answers = key ? (S.cat.answers.get(key) || []).filter(f => answerType(f.path) === '自分の答案') : [];
   const hasApi = !!S.cfg.apiKey;
@@ -22,6 +22,9 @@ export async function claudeJobDialog({ kind, key, scope = '' }) {
     body = `<h2>解答を作ってもらう</h2><p class="muted">${esc(examTitle(key))}</p>
       <fieldset><legend>問題PDF</legend>${radios('problem', exam.files, f => f.label)}</fieldset>
       <label>範囲（空欄なら全大問）<input name="scope" value="${esc(scope)}" placeholder="例：第3問、大問II の和訳"></label>`;
+  } else if (kind === 'explain') {
+    body = `<h2>Claudeに詳しい解説を作ってもらう</h2><p class="muted">${esc(examTitle(key))} 第${n}問</p>
+      <p class="muted">「プロセス → 解答例 → 解説 → 答え」の順で、詳しい解説を作ります。</p>`;
   } else if (kind === 'grade') {
     body = `<h2>答案を採点してもらう</h2><p class="muted">${esc(examTitle(key))}</p>
       <fieldset><legend>答案</legend>${radios('answer', answers, f => baseName(f.path))}</fieldset>
@@ -63,6 +66,7 @@ export async function claudeJobDialog({ kind, key, scope = '' }) {
   const { fd, go } = res;
   let job;
   if (kind === 'answer') job = buildAnswerJob({ key, problem: fd.get('problem'), scope: fd.get('scope').trim(), wish: fd.get('wish').trim() });
+  else if (kind === 'explain') job = buildExplainJob({ key, n, inputs, wish: fd.get('wish').trim() });
   else if (kind === 'grade') job = buildGradeJob({ key, problem: fd.get('problem'), answer: fd.get('answer'), wish: fd.get('wish').trim() });
   else if (kind === 'mock') {
     const univ = fd.get('univ'), subject = fd.get('subject');
@@ -149,7 +153,7 @@ export function claudeView(el) {
   const claudeFiles = [];
   for (const [key, list] of S.cat.answers) for (const f of list) {
     const t = answerType(f.path);
-    if (t === 'Claude解答' || t === '採点') claudeFiles.push({ key, f, t });
+    if (t === 'Claude解答' || t === 'Claude解説' || t === '採点') claudeFiles.push({ key, f, t });
   }
   claudeFiles.sort((a, b) => baseName(b.f.path).replace(/^\D+/, '').localeCompare(baseName(a.f.path).replace(/^\D+/, '')));
   el.innerHTML = `

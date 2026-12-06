@@ -52,6 +52,23 @@ export function buildAnswerJob({ key, problem, scope, wish }) {
   };
 }
 
+// 1つの大問について、詳しい解説を作ってもらう
+export function buildExplainJob({ key, n, inputs, wish }) {
+  const subject = key.split('|')[1];
+  const title = `${examTitle(key)} 第${n}問`;
+  const out = `${answerDir(key)}/Claude解説_第${n}問_${stamp().slice(0, 13)}.md`;
+  return {
+    type: '詳しい解説', key, title, inputs, outputs: [out],
+    task: `「${title}」だけを対象に、詳しい解説を作成してください（他の大問は扱わない）。`,
+    rules: [
+      ...rulesFor(subject),
+      '解説は詳しく書く：方針が浮かぶ理由、各変形の意図、つまずきやすい点、別解、この問題から持ち帰る考え方まで触れる。',
+      '入力にある分析データ・問題文がある場合は、問題文は正確に読み取って使い、分析と矛盾しないようにする。',
+    ],
+    wish,
+  };
+}
+
 export function buildGradeJob({ key, problem, answer, wish }) {
   const name = answer.split('/').pop().replace(/\.[^.]+$/, '');
   const out = `${answerDir(key)}/採点_${name}.md`;

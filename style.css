@@ -119,9 +119,6 @@ legend { font-size: 13px; font-weight: 700; padding: 0 6px; color: var(--ink-2);
 .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; }
 .row > label { flex: 1 1 140px; }
 .row.end { justify-content: flex-end; }
-.inline { display: flex; align-items: center; gap: 6px; font-weight: 400; }
-.inline input { padding-inline: 8px; }
-.row > label.range { flex: 1 1 230px; }
 .msg { min-height: 1.6em; font-weight: 700; }
 .notice { padding: 12px 14px; border-radius: 12px; background: color-mix(in srgb, var(--warn) 18%, var(--surface)); color: var(--ink); font-weight: 600; }
 .help { border: 1px solid var(--line); border-radius: 14px; padding: 12px 16px; margin-top: 18px; }
@@ -187,7 +184,6 @@ main > section.home-head, main > section.shelf, main > section.quick { backgroun
 .scard-kpis { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 13px; color: var(--ink-2); }
 .scard-kpis b { font-family: var(--num); color: var(--ink); font-size: 16px; }
 .scard-next { font-size: 14px; font-weight: 700; padding-top: 10px; border-top: 1px solid var(--line); }
-.cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: 20px 32px; }
 .quick { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 20px; }
 
 /* 行リスト */
@@ -248,8 +244,6 @@ main > section.home-head, main > section.shelf, main > section.quick { backgroun
 .rec b { font-family: var(--num); font-size: 24px; font-weight: 800; line-height: 1.2; }
 @media (max-width: 520px) { .recs { gap: 8px; } .rec { padding: 10px 12px 10px 16px; gap: 2px; } .rec b { font-size: 19px; } }
 .rec-why { font-size: 13px; color: var(--ink-2); }
-.rec-go { font-size: 13px; font-weight: 800; color: var(--sc); }
-@media (prefers-color-scheme: dark) { .rec-go { color: color-mix(in srgb, var(--sc) 50%, #fff); } }
 .chip-dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; flex: none; }
 
 .fbars { display: grid; gap: 6px; }

@@ -1,0 +1,216 @@
+// Claude への依頼（依頼ダイアログ・その場で作る API・依頼の画面）
+import { S, getBytes, getText, uploadText, deletePath, limitFor } from './core.js';
+import { b64FromBytes } from './gh.js';
+import { examTitle, answerType, SUBJECTS, REQ_DIR } from './catalog.js';
+import { esc, toast, dialog, confirmBox, ext, baseName, copyToast, nowText } from './ui.js';
+import { buildAnswerJob, buildGradeJob, buildMockJob, buildFreeJob, requestFile, requestPath, parseRequest, claudePrompt, apiSystem, callClaude } from './claude.js';
+import { href } from './routes.js';
+
+const MIME = { pdf: 'application/pdf', jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp', gif: 'image/gif' };
+
+// =========================================================
+// Claude への依頼ダイアログ
+// =========================================================
+export async function claudeJobDialog({ kind, key, scope = '' }) {
+  const exam = key ? S.cat.byKey.get(key) : null;
+  const answers = key ? (S.cat.answers.get(key) || []).filter(f => answerType(f.path) === '自分の答案') : [];
+  const hasApi = !!S.cfg.apiKey;
+  const radios = (name, files, labelFn) => files.map((f, i) =>
+    `<label class="check"><input type="radio" name="${name}" value="${esc(f.path)}"${i === 0 ? ' checked' : ''}> ${esc(labelFn(f))}</label>`).join('');
+  let body = '';
+  if (kind === 'answer') {
+    body = `<h2>解答を作ってもらう</h2><p class="muted">${esc(examTitle(key))}</p>
+      <fieldset><legend>問題PDF</legend>${radios('problem', exam.files, f => f.label)}</fieldset>
+      <label>範囲（空欄なら全大問）<input name="scope" value="${esc(scope)}" placeholder="例：第3問、大問II の和訳"></label>`;
+  } else if (kind === 'grade') {
+    body = `<h2>答案を採点してもらう</h2><p class="muted">${esc(examTitle(key))}</p>
+      <fieldset><legend>答案</legend>${radios('answer', answers, f => baseName(f.path))}</fieldset>
+      <fieldset><legend>問題PDF</legend>${radios('problem', exam.files, f => f.label)}</fieldset>`;
+  } else if (kind === 'mock') {
+    const univ = S.cfg.mainUniv;
+    const subs = S.cat.subjectsByUniv.get(univ) || ['英語'];
+    body = `<h2>Claudeに予想問題を作ってもらう</h2>
+      <div class="row">
+        <label>大学<select name="univ">${S.cat.univs.map(u => `<option${u === univ ? ' selected' : ''}>${esc(u)}</option>`).join('')}</select></label>
+        <label>科目<select name="subject">${[...new Set([...subs, ...SUBJECTS])].map(s => `<option>${esc(s)}</option>`).join('')}</select></label>
+      </div>
+      <div class="row">
+        <label>形式<select name="form"><option>本番と同じ大問構成のフルセット</option><option>大問1題</option></select></label>
+        <label>制限時間（分）<input type="number" name="minutes" value="${limitFor(subs[0])}"></label>
+        <label>難易度<select name="level"><option>本番並み</option><option>やや易しめ</option><option>やや難しめ</option></select></label>
+      </div>
+      <label class="check"><input type="checkbox" name="b4"> 印刷用のB4 PDFも作る（白黒2値化の圧縮版・依頼ファイル経由のみ）</label>`;
+  } else {
+    body = `<h2>Claudeへの依頼（自由入力）</h2>
+      <label>依頼内容<textarea name="text" rows="6" required placeholder="例：一橋大/数学/一橋数学2019前期.pdf の第5問を、確率の典型解法と比べて解説して"></textarea></label>`;
+  }
+  const res = await dialog(`<form id="jf" class="form">${body}
+      ${kind !== 'free' ? '<label>追加の要望（任意）<textarea name="wish" rows="3" placeholder="例：別解も、図の説明をくわしく"></textarea></label>' : ''}
+      <div class="row end">
+        <button type="button" class="btn" data-close="">キャンセル</button>
+        ${hasApi && kind !== 'free' ? '<button class="btn" name="go" value="api">今すぐ作る（API）</button>' : ''}
+        <button class="btn primary" name="go" value="queue">GitHub経由で依頼</button>
+      </div></form>`, (d, close) => {
+    const f = d.querySelector('#jf');
+    if (kind === 'mock') f.subject.onchange = () => { f.minutes.value = limitFor(f.subject.value); };
+    f.onsubmit = e => {
+      e.preventDefault();
+      const fd = new FormData(f);
+      close({ fd, go: e.submitter?.value || 'queue' });
+    };
+  });
+  if (!res) return;
+  const { fd, go } = res;
+  let job;
+  if (kind === 'answer') job = buildAnswerJob({ key, problem: fd.get('problem'), scope: fd.get('scope').trim(), wish: fd.get('wish').trim() });
+  else if (kind === 'grade') job = buildGradeJob({ key, problem: fd.get('problem'), answer: fd.get('answer'), wish: fd.get('wish').trim() });
+  else if (kind === 'mock') {
+    const univ = fd.get('univ'), subject = fd.get('subject');
+    const refs = S.cat.exams.filter(e => e.univ === univ && e.subject === subject && e.year).slice(0, 3).map(e => e.files[0].path);
+    job = buildMockJob({ univ, subject, form: fd.get('form'), minutes: fd.get('minutes'), level: fd.get('level'), refs, b4: go === 'queue' && !!fd.get('b4'), wish: fd.get('wish').trim() });
+  } else job = buildFreeJob({ text: fd.get('text').trim(), inputs: [] });
+
+  return submitJob(job, go);
+}
+
+// 依頼を GitHub に保存する（go = 'api' ならその場で作る）
+export async function submitJob(job, go = 'queue') {
+  if (go === 'api') return runApi(job);
+  try {
+    await uploadText(requestPath(job), requestFile(job), `アプリ: Claudeへの依頼（${job.title}）`);
+    S.rerender(true);
+    await promptDialog('依頼をGitHubに保存しました');
+  } catch (err) { toast('依頼を保存できません：' + err.message); }
+}
+
+async function promptDialog(title) {
+  const text = claudePrompt(S.cfg.repo);
+  await dialog(`<h2>${esc(title)}</h2>
+    <p>Claude（GitHub連携のできる画面）で次の文を送ると、依頼が処理されて結果がアプリに表示されます。</p>
+    <pre class="prompt">${esc(text)}</pre>
+    <div class="row end">
+      <button class="btn" data-copy>文をコピー</button>
+      <a class="btn" href="https://claude.ai/code" target="_blank" rel="noopener">Claudeを開く</a>
+      <button class="btn primary" data-close="">閉じる</button>
+    </div>`, d => {
+    d.querySelector('[data-copy]').onclick = () => copyToast(text);
+  });
+}
+
+async function runApi(job) {
+  const ctrl = new AbortController();
+  let out = '';
+  const finished = dialog(`<h2>${esc(job.title)}（${esc(job.type)}）</h2>
+    <p class="muted" id="st">Claude に送信中…</p>
+    <div class="stream" id="sv"></div>
+    <div class="row end"><button class="btn" data-close="stop" id="stop">中止</button></div>`);
+  const d = document.querySelector('#dlg');
+  const st = d.querySelector('#st'), sv = d.querySelector('#sv');
+  finished.then(v => { if (v === 'stop' || v === undefined) ctrl.abort(); });
+  try {
+    const docs = [];
+    for (const p of job.inputs.slice(0, job.outputs[1]?.endsWith('_解答.md') ? 2 : 3)) {
+      const e = ext(p);
+      const bytes = await getBytes(p);
+      if (e === 'md' || e === 'txt') docs.push({ name: baseName(p), text: new TextDecoder().decode(bytes) });
+      else if (MIME[e]) docs.push({ name: baseName(p), type: MIME[e], data: b64FromBytes(bytes) });
+    }
+    st.textContent = '作成中…（数分かかることがあります）';
+    out = await callClaude({
+      apiKey: S.cfg.apiKey, model: S.cfg.model, system: apiSystem(job), docs, signal: ctrl.signal,
+      text: '添付の資料をもとに、依頼どおりに作成してください。',
+      onText: t => { sv.textContent = t; sv.scrollTop = sv.scrollHeight; },
+    });
+    st.textContent = 'GitHubに保存中…';
+    const head = `<!-- ${job.type}：${S.cfg.model}（API）${nowText()} -->\n\n`;
+    if (job.outputs[1]?.endsWith('_解答.md')) {
+      const [q, a = ''] = out.split(/^\s*===解答===\s*$/m);
+      await uploadText(job.outputs[0], head + q.trim() + '\n', `アプリ: ${job.title}`);
+      await uploadText(job.outputs[1], head + a.trim() + '\n', `アプリ: ${job.title}（解答）`);
+    } else {
+      await uploadText(job.outputs[0], head + out.trim() + '\n', `アプリ: ${job.title}（${job.type}）`);
+    }
+    d.close();
+    toast('保存しました');
+    location.hash = href('file', job.outputs[0]);
+  } catch (err) {
+    if (ctrl.signal.aborted) { toast('中止しました'); return; }
+    st.textContent = 'エラー：' + (err.message || err);
+    d.querySelector('#stop').textContent = '閉じる';
+  }
+}
+
+// =========================================================
+// Claude の画面（依頼一覧・Claudeの解答と採点・予想問題）
+// =========================================================
+const reqCache = new Map(); // sha → parsed
+
+export function claudeView(el) {
+  const claudeFiles = [];
+  for (const [key, list] of S.cat.answers) for (const f of list) {
+    const t = answerType(f.path);
+    if (t === 'Claude解答' || t === '採点') claudeFiles.push({ key, f, t });
+  }
+  claudeFiles.sort((a, b) => baseName(b.f.path).replace(/^\D+/, '').localeCompare(baseName(a.f.path).replace(/^\D+/, '')));
+  el.innerHTML = `
+  <section>
+    <h1>Claude</h1>
+    <p>アプリの依頼は <code>${esc(REQ_DIR)}/</code> に保存されます。Claude に下の文を送ると、未処理の依頼をまとめて処理して GitHub に結果を保存します。</p>
+    <pre class="prompt">${esc(claudePrompt(S.cfg.repo))}</pre>
+    <div class="row">
+      <button class="btn primary" data-act="copy">文をコピー</button>
+      <a class="btn" href="https://claude.ai/code" target="_blank" rel="noopener">Claudeを開く</a>
+      <button class="btn" data-act="free">自由に依頼する</button>
+      <button class="btn" data-act="mock">予想問題を作ってもらう</button>
+    </div>
+    ${S.cfg.apiKey ? '' : '<p class="muted">設定で Anthropic の APIキーを入れると、その場で作る「今すぐ作る（API）」も使えます（API利用料は別にかかります）。</p>'}
+  </section>
+  <section>
+    <h2>依頼一覧</h2>
+    <ul class="rows" id="reqs"><li class="muted pad">読み込み中…</li></ul>
+  </section>
+  <section>
+    <h2>Claudeの解答・採点</h2>
+    ${claudeFiles.length ? `<ul class="rows">${claudeFiles.slice(0, 30).map(({ key, f, t }) => `<li><a class="row-link" href="${href('file', f.path)}"><span class="t">${esc(examTitle(key))}</span><span class="badge">${esc(t)}</span><span class="meta">${esc(baseName(f.path))}</span></a></li>`).join('')}</ul>` : '<p class="muted">まだありません。</p>'}
+  </section>
+  <section>
+    <h2>予想問題（模試フォルダ）</h2>
+    ${S.cat.mockFiles.length ? `<ul class="rows">${S.cat.mockFiles.map(f => `<li><a class="row-link" href="${href('file', f.path)}"><span class="t">${esc(baseName(f.path))}</span></a></li>`).join('')}</ul>` : '<p class="muted">まだありません。</p>'}
+  </section>`;
+
+  el.onclick = async e => {
+    const t = e.target.closest('button');
+    if (!t) return;
+    if (t.dataset.act === 'copy') copyToast(claudePrompt(S.cfg.repo));
+    if (t.dataset.act === 'free') claudeJobDialog({ kind: 'free' });
+    if (t.dataset.act === 'mock') claudeJobDialog({ kind: 'mock' });
+    if (t.dataset.rm) {
+      if (!(await confirmBox('この依頼を削除しますか？（作られた結果は消えません）', '削除'))) return;
+      try { await deletePath(t.dataset.rm); S.rerender(true); } catch (err) { toast('削除できません：' + err.message); }
+    }
+  };
+
+  (async () => {
+    const ul = el.querySelector('#reqs');
+    const files = S.cat.requests.slice(0, 40);
+    if (!files.length) { ul.innerHTML = '<li class="muted pad">依頼はまだありません。過去問の画面の「解答を作ってもらう」などから依頼できます。</li>'; return; }
+    const rows = [];
+    for (const f of files) {
+      try {
+        if (!reqCache.has(f.sha)) reqCache.set(f.sha, parseRequest(await getText(f)));
+        rows.push({ f, m: reqCache.get(f.sha) });
+      } catch { rows.push({ f, m: { outputs: [], inputs: [] } }); }
+    }
+    if (!ul.isConnected) return;
+    ul.innerHTML = rows.map(({ f, m }) => {
+      const made = m.outputs.filter(p => S.cat.paths.has(p));
+      const done = m['状態'] === '完了' || (m.outputs.length && made.length === m.outputs.length);
+      return `<li class="req"><div class="req-main">
+          <span class="t">${esc(m['件名'] || baseName(f.path))}</span>
+          <span class="badge ${done ? 's-done' : ''}">${done ? '完了' : '未処理'}</span>
+          <span class="meta">${esc(m['種類'] || '')}　${esc(m['依頼日'] || '')}</span></div>
+        <div class="acts">${made.map(p => `<a class="btn sm" href="${href('file', p)}">${esc(baseName(p).replace(/\.md$/, ''))}</a>`).join('')}
+          <a class="btn sm" href="${href('file', f.path)}">依頼文</a><button class="btn sm" data-rm="${esc(f.path)}">削除</button></div></li>`;
+    }).join('');
+  })();
+}

@@ -1,16 +1,14 @@
 // 1問ごとの分析ページ（自分用）。タブ：問題と分析（最初に出す）・類題・記録
 import { S, analysisOf, fileAt, getText, qnFor, fieldOf } from './core.js';
-import { esc, toast, copyText, baseName, confirmBox } from './ui.js';
+import { esc, baseName, confirmBox, copyToast } from './ui.js';
 import { splitKey, subjectColor, answerType } from './catalog.js';
-import { RESULT } from './store.js';
 import { renderMarkdown } from './md.js';
-import { qDialog, subjHref } from './views-subject.js';
-import { submitJob } from './views-more.js';
-import { buildSimilarJob } from './claude.js';
-import { qHref, subLabel } from './analysis.js';
+import { href, subjHref, qHref } from './routes.js';
+import { subLabel } from './analysis.js';
 import { headMeta, tabBar, bindTabs, tabFromArg, analysisPane, similarPane, simCount, bindSims, hydrate, problemText, fetchProblemText, TEXT_BRANCH } from './problem-parts.js';
-
-const href = (name, arg = '') => `#/${name}${arg !== '' ? '/' + encodeURIComponent(arg) : ''}`;
+import { qDialog, resultMark, tryLine } from './qrecord.js';
+import { submitJob } from './views-claude.js';
+import { buildSimilarJob } from './claude.js';
 
 export function problemView(el, arg) {
   const [main] = String(arg || '').split('/');
@@ -38,12 +36,12 @@ export function problemView(el, arg) {
     { id: 'rec', label: '記録', count: tries.length || null },
   ];
   const cur = tabFromArg(arg, tabs.map(t => t.id));
-  const mark = it => { const l = S.store.qLast(it.key, it.n); return l ? `<span class="rm r-${esc(l.result)}" title="自分の最新の結果">${RESULT[l.result]?.mark || ''}</span>` : ''; };
+  const mark = it => { const l = S.store.qLast(it.key, it.n); return l ? resultMark(l.result, { title: '自分の最新の結果', empty: '' }) : ''; };
 
   el.innerHTML = `<div class="exam-wrap pv" style="--sc:${subjectColor(subject)}">
   <header class="exam-head">
     <p class="crumb"><a href="${subjHref(univ, subject)}">${esc(univ)} ${esc(subject)}</a> ／ <a href="${href('exam', key)}">${year ?? ''}年</a></p>
-    <div class="toolbar"><h1>第${n}問</h1>${last ? `<span class="rm big r-${esc(last.result)}" title="最新の結果">${RESULT[last.result]?.mark || '・'}</span>` : ''}</div>
+    <div class="toolbar"><h1>第${n}問</h1>${last ? resultMark(last.result, { big: true, title: '最新の結果' }) : ''}</div>
     ${headMeta(items, fieldOf(key, n))}
     <div class="pv-acts">
       <button class="btn sm primary" data-act="rec">結果を記録</button>
@@ -65,13 +63,13 @@ export function problemView(el, arg) {
   ${items.length ? `<div class="pv-pane" data-pane="sim">${similarPane(items, { mark, after: findMore })}</div>` : ''}
 
   <div class="pv-pane" data-pane="rec"><section>
-    ${tries.length ? `<ul class="pv-tries">${[...tries].reverse().map(t => `<li><span class="rm r-${esc(t.result)}">${RESULT[t.result]?.mark || '・'}</span><span>${esc(t.date || '日付なし')}${t.score !== '' && t.score != null ? `　${esc(t.score)}/${esc(t.max)}` : ''}${t.minutes ? `　${esc(t.minutes)}分` : ''}${t.memo ? `<small>${esc(t.memo)}</small>` : ''}</span></li>`).join('')}</ul>`
+    ${tries.length ? `<ul class="pv-tries">${[...tries].reverse().map(t => tryLine(t)).join('')}</ul>`
       : '<p class="muted">この大問の記録はまだありません。</p>'}
     <p><button class="btn sm primary" data-act="rec">結果を記録</button></p>
   </section></div>
   </div>`;
 
-  bindTabs(el, `#/q/${encodeURIComponent(`${key}|${n}`)}`, tabs, cur);
+  bindTabs(el, qHref(key, n), tabs, cur);
   bindSims(el);
 
   let alive = true;
@@ -95,7 +93,7 @@ export function problemView(el, arg) {
     const t = e.target.closest('[data-act], [data-copy], [data-ask]');
     if (!t) return;
     if (t.dataset.act === 'rec') { await qDialog(key, n); return; }
-    if (t.dataset.copy != null) { toast((await copyText(t.dataset.copy)) ? 'コピーしました' : 'コピーできませんでした'); return; }
+    if (t.dataset.copy != null) { copyToast(t.dataset.copy); return; }
     if (t.dataset.ask != null) {
       const it = items.find(x => x.uid === t.dataset.ask) || items[0];
       if (!(await confirmBox('他大学の過去問から類題を探す依頼を GitHub に保存します。Claude が処理すると、この画面と過去問の画面に表が出ます。', '依頼する'))) return;

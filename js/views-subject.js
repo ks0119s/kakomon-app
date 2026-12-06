@@ -1,55 +1,18 @@
-// 教科ごとのページ（数学は大問・分野まで作り込み）と、大問の記録ダイアログ
-import { S, qnFor, targetFor, fieldOf, limitFor } from './core.js';
-import { analysisBlock, briefOf, nandoDots, essChip } from './analysis.js';
-import { examTitle, splitKey, subjectColor, MATH_FIELDS, fieldShort, fieldVar } from './catalog.js';
+// 教科ごとのページ（数学は大問マップ・分野別の得点率まで作り込み）
+import { S, targetFor, fieldOf, qnFor } from './core.js';
+import { briefOf } from './analysis.js';
+import { examTitle, subjectColor, MATH_FIELDS, fieldShort, fieldVar } from './catalog.js';
 import { STATUS_LABEL, RESULT } from './store.js';
-import { esc, toast, dialog, confirmBox, today, md, uid, pct } from './ui.js';
+import { esc, toast, dialog, md, pct } from './ui.js';
 import { lineChart, stackBars } from './charts.js';
-import { href } from './views-main.js';
-import { submitJob, claudeJobDialog } from './views-more.js';
+import { href, subjHref } from './routes.js';
+import { examsOf, univsWith, subjStats, fieldRows, recommend } from './stats.js';
+import { nandoDots } from './problem-parts.js';
+import { qDialog, fieldChips } from './qrecord.js';
+import { submitJob, claudeJobDialog } from './views-claude.js';
 import { buildFieldJob, buildPracticeJob } from './claude.js';
 
-export const subjHref = (univ, subject) => href('subject', `${univ}|${subject}`);
-const examsOf = (univ, subject) => S.cat.exams.filter(e => e.univ === univ && e.subject === subject);
-const qLimit = (univ, subject) => Math.max(5, Math.round(limitFor(subject) / (qnFor(univ, subject) || 1)));
-
-// ---------- 集計 ----------
-export function subjStats(univ, subject) {
-  const exams = examsOf(univ, subject);
-  const qn = qnFor(univ, subject);
-  const st = { exams, qn, total: exams.length, years: 0, part: 0, redo: 0, pcts: [], att: [], q: { tried: 0, o: 0, t: 0, x: 0, min: 0, minN: 0 } };
-  for (const e of exams) {
-    const r = S.store.data.exams[e.key];
-    if (!r) continue;
-    if (r.attempts?.length) st.years++; else if (S.store.qDone(e.key)) st.part++;
-    if (r.redo) st.redo++;
-    for (const a of r.attempts || []) {
-      st.att.push({ e, a });
-      const p = pct(a.score, a.max);
-      if (p != null) st.pcts.push(p);
-    }
-    for (const [n, q] of Object.entries(r.qs || {})) {
-      if (!q.tries?.length || +n > qn) continue;
-      st.q.tried++;
-      const last = q.tries[q.tries.length - 1];
-      if (st.q[last.result] != null) st.q[last.result]++;
-      for (const t of q.tries) if (+t.minutes) { st.q.min += +t.minutes; st.q.minN++; }
-    }
-  }
-  st.att.sort((x, y) => (x.a.date || '').localeCompare(y.a.date || '') || (x.a.id || '').localeCompare(y.a.id || ''));
-  st.avg = st.pcts.length ? Math.round(st.pcts.reduce((a, b) => a + b, 0) / st.pcts.length) : null;
-  st.best = st.pcts.length ? Math.max(...st.pcts) : null;
-  st.qRate = st.q.tried ? Math.round(((st.q.o + st.q.t * 0.5) / st.q.tried) * 100) : null;
-  st.qAvgMin = st.q.minN ? Math.round(st.q.min / st.q.minN) : null;
-  return st;
-}
-
-// 年度ごとの小さなマス（ホームのカードと教科ページで使う）
-export function yearStrip(univ, subject) {
-  const exams = examsOf(univ, subject).filter(e => e.year).sort((a, b) => a.year - b.year);
-  return `<span class="strip" aria-hidden="true">${exams.map(e => `<i class="st-${S.store.status(e.key)}"></i>`).join('')}</span>`;
-}
-
+// ---------- 部品 ----------
 function yearTiles(univ, subject, qn) {
   return `<div class="tiles">${examsOf(univ, subject).map(e => {
     const s = S.store.status(e.key), b = S.store.best(e.key), r = S.store.rec(e.key);
@@ -80,57 +43,8 @@ function qMatrix(univ, subject, qn, isMath) {
     <p class="hint">マスを押すと、その大問の結果・時間・分野を記録できます。${isMath ? '点は難易度（5段階）。記録の画面から、分析と類題のページへ進めます。' : ''}${isMath && !present.size ? '分野は「Claudeに分類してもらう」か、記録のときに選べます。' : ''}</p>`;
 }
 
-function fieldRows(univ, subject, qn) {
-  const acc = new Map(MATH_FIELDS.map(f => [f.name, { o: 0, t: 0, x: 0, count: 0, open: 0 }]));
-  let none = 0;
-  for (const e of examsOf(univ, subject)) {
-    const full = S.store.rec(e.key).attempts?.length;
-    for (let n = 1; n <= qn; n++) {
-      const f = fieldOf(e.key, n), last = S.store.qLast(e.key, n);
-      if (!f) { if (last) none++; continue; }
-      const a = acc.get(f);
-      a.count++;
-      if (last) a[last.result] = (a[last.result] || 0) + 1; else if (!full) a.open++;
-    }
-  }
-  const rows = [...acc].filter(([, a]) => a.count).map(([name, a]) => ({
-    label: name, swatch: fieldVar(name), o: a.o, t: a.t, x: a.x, n: a.o + a.t + a.x,
-    rate: a.o + a.t + a.x ? (a.o + a.t * 0.5) / (a.o + a.t + a.x) : null,
-    count: a.count,
-  }));
-  rows.sort((p, q) => (p.rate == null) - (q.rate == null) || (p.rate ?? 0) - (q.rate ?? 0) || q.n - p.n);
-  return { rows, none };
-}
-
-export function recommend(univ, subject, qn, k = 3) {
-  const exams = examsOf(univ, subject).filter(e => e.year);
-  if (!exams.length || !qn) return [];
-  const ys = exams.map(e => e.year), minY = Math.min(...ys), maxY = Math.max(...ys);
-  const { rows } = fieldRows(univ, subject, qn);
-  const rate = new Map(rows.map(r => [r.label, r.rate]));
-  const cands = [];
-  for (const e of exams) {
-    if (S.store.rec(e.key).attempts?.length) continue;
-    for (let n = 1; n <= qn; n++) {
-      if (S.store.qTries(e.key, n).length) continue;
-      const f = fieldOf(e.key, n);
-      const rt = f ? rate.get(f) : undefined;
-      const weak = f ? (rt == null ? 0.55 : 1 - rt) : 0.35;
-      const score = weak + (maxY > minY ? ((e.year - minY) / (maxY - minY)) * 0.3 : 0) + Math.random() * 0.05;
-      const why = !f ? '新しい年度から' : rt == null ? `${f}はまだ記録がありません` : `${f}の得点率 ${Math.round(rt * 100)}%`;
-      cands.push({ e, n, f, score, why });
-    }
-  }
-  cands.sort((a, b) => b.score - a.score);
-  const out = [], used = new Set();
-  for (const c of cands) { if (out.length >= k) break; if (c.f && used.has(c.f)) continue; used.add(c.f); out.push(c); }
-  for (const c of cands) { if (out.length >= k) break; if (!out.includes(c)) out.push(c); }
-  return out;
-}
-
 // ---------- 教科ページ ----------
 // 数学のページ（#/math）は一橋大だけを主役にし、ほかの大学はページの下に小さく置く
-export const univsWith = subject => S.cat.univs.filter(u => (S.cat.subjectsByUniv.get(u) || []).includes(subject));
 export const mathView = el => subjectView(el, `${S.cfg.mainUniv}|数学`);
 
 export function subjectView(el, arg) {
@@ -256,7 +170,7 @@ async function practiceDialog(univ, subject, fr) {
   const weak = fr?.rows.find(r => r.rate != null)?.label || MATH_FIELDS[0].name;
   const res = await dialog(`<h2>苦手分野の演習プリント</h2>
     <form id="pf2" class="form">
-      <fieldset class="chips"><legend>分野</legend>${MATH_FIELDS.slice(0, 8).map(f => `<label class="chip"><input type="radio" name="f" value="${esc(f.name)}"${f.name === weak ? ' checked' : ''}><span style="--fc:${fieldVar(f.name)}">${esc(f.name)}</span></label>`).join('')}</fieldset>
+      ${fieldChips('f', weak, MATH_FIELDS.slice(0, 8))}
       <label>題数<input type="number" name="count" value="3" min="1" max="6"></label>
       <label>追加の要望（任意）<textarea name="wish" rows="2" placeholder="例：誘導なしで、証明を含めて"></textarea></label>
       <div class="row end"><button type="button" class="btn" data-close="">キャンセル</button>
@@ -272,87 +186,4 @@ async function practiceDialog(univ, subject, fr) {
     if (fieldOf(e.key, n) === field && refs.length < 3 && !refs.includes(e.files[0].path)) refs.push(e.files[0].path);
   }
   submitJob(buildPracticeJob({ univ, subject, field, count: +res.fd.get('count') || 3, refs, wish: res.fd.get('wish').trim() }), res.go);
-}
-
-// ---------- 大問の記録ダイアログ ----------
-function lastQMax(univ, subject) {
-  let best = null;
-  for (const e of examsOf(univ, subject)) for (const q of Object.values(S.store.data.exams[e.key]?.qs || {}))
-    for (const t of q.tries || []) if (t.max && (!best || (t.date || '') >= (best.date || ''))) best = t;
-  return best?.max ?? '';
-}
-
-export async function qDialog(key, n) {
-  const { univ, subject, year } = splitKey(key);
-  const isMath = subject === '数学';
-  const exam = S.cat.byKey.get(key);
-  const field = fieldOf(key, n);
-  const tries = S.store.qTries(key, n);
-  const limit = qLimit(univ, subject);
-  const v = await dialog(`<div class="qd" style="--sc:${subjectColor(subject)}">
-    <div class="qd-head"><span>${esc(univ)} ${esc(subject)} ${year ?? ''}年</span><h2>第${n}問</h2></div>
-    ${exam ? `<div class="row"><a class="btn" href="${href('file', exam.files[0].path)}">問題PDFを開く</a><span class="muted">目標 ${limit}分</span></div>` : ''}
-    ${isMath ? analysisBlock(key, n) : ''}
-    <form id="qf" class="form">
-      ${isMath ? `<fieldset class="chips"><legend>分野</legend>${MATH_FIELDS.map(f => `<label class="chip"><input type="radio" name="field" value="${esc(f.name)}"${f.name === field ? ' checked' : ''}><span style="--fc:${fieldVar(f.name)}">${esc(f.name)}</span></label>`).join('')}</fieldset>` : ''}
-      <fieldset class="seg"><legend>結果</legend>${Object.entries(RESULT).map(([k, r]) => `<label class="seg-i r-${k}"><input type="radio" name="result" value="${k}"><span><b>${r.mark}</b>${r.label}</span></label>`).join('')}</fieldset>
-      <div class="row">
-        <label>得点<input type="number" step="any" name="score" inputmode="decimal"></label>
-        <label>配点<input type="number" step="any" name="max" inputmode="decimal" value="${esc(lastQMax(univ, subject))}"></label>
-        <label>時間（分）<input type="number" name="minutes" inputmode="numeric"></label>
-      </div>
-      <label>日付<input type="date" name="date" value="${today()}"></label>
-      <label>メモ<textarea name="memo" rows="2" placeholder="つまずいた所、使った解法"></textarea></label>
-      <div class="row end"><button type="button" class="btn" data-close="">閉じる</button><button class="btn primary">保存</button></div>
-    </form>
-    ${tries.length ? `<div class="qd-hist"><h3>これまでの記録</h3><ul>${[...tries].reverse().map(t => `<li>
-      <span class="rm r-${esc(t.result)}">${RESULT[t.result]?.mark || '・'}</span><span>${esc(t.date)}${t.score !== '' && t.score != null ? `　${esc(t.score)}/${esc(t.max)}` : ''}${t.minutes ? `　${esc(t.minutes)}分` : ''}${t.memo ? `<small>${esc(t.memo)}</small>` : ''}</span>
-      <button type="button" class="x" data-del="${esc(t.id)}" aria-label="この記録を削除">×</button></li>`).join('')}</ul></div>` : ''}
-    ${exam ? '<button type="button" class="btn ghost" data-claude>Claudeにこの大問の解説を頼む</button>' : ''}</div>`, (d, close) => {
-    d.querySelector('#qf').onsubmit = ev => {
-      ev.preventDefault();
-      close({ fd: new FormData(ev.target) });
-    };
-    d.querySelectorAll('[data-del]').forEach(b => { b.onclick = () => close({ del: b.dataset.del }); });
-    d.querySelectorAll('[data-goq]').forEach(a => { a.onclick = () => close(null); });
-    const cl = d.querySelector('[data-claude]');
-    if (cl) cl.onclick = () => close({ claude: true });
-  });
-  if (!v) return;
-  if (v.claude) return claudeJobDialog({ kind: 'answer', key, scope: `第${n}問` });
-  if (v.del) {
-    if (!(await confirmBox('この記録を削除しますか？', '削除'))) return;
-    S.store.update(key, r => { const q = r.qs?.[n]; if (q) q.tries = q.tries.filter(t => t.id !== v.del); });
-    S.rerender(true);
-    return;
-  }
-  const fd = v.fd;
-  const num = k => (fd.get(k) === '' || fd.get(k) == null ? '' : +fd.get(k));
-  const result = fd.get('result') || '';
-  const hasTry = result || fd.get('score') !== '' || fd.get('minutes') !== '' || fd.get('memo').trim();
-  const newField = isMath ? fd.get('field') || field || '' : undefined;
-  S.store.addQTry(key, n, isMath && newField !== field ? newField : undefined, hasTry ? {
-    id: uid(), date: fd.get('date') || today(), result, score: num('score'), max: num('max'), minutes: num('minutes'), memo: fd.get('memo').trim(),
-  } : null);
-  toast(hasTry ? '記録しました' : '保存しました');
-  S.rerender(true);
-}
-
-// ---------- 大問の一覧（過去問の画面で使う） ----------
-export function qSection(key) {
-  const { univ, subject } = splitKey(key);
-  const qn = qnFor(univ, subject);
-  if (!qn) return '';
-  const isMath = subject === '数学';
-  return `<section>
-    <div class="sec-head"><h2>大問ごと</h2><p>押すと結果・時間${isMath ? '・分野' : ''}を記録できます。</p></div>
-    <div class="qlist">${Array.from({ length: qn }, (_, i) => {
-      const n = i + 1, f = isMath ? fieldOf(key, n) : '', last = S.store.qLast(key, n), cnt = S.store.qTries(key, n).length;
-      const b = isMath ? briefOf(key, n) : null;
-      return `<button type="button" class="qrow${last ? ' r-' + last.result : ''}${b ? ' has-ana' : ''}" data-q="${n}" style="${f ? `--fc:${fieldVar(f)}` : ''}">
-        <b>第${n}問</b>${b ? `<span class="qr-ana">${nandoDots(b.level.v, b.level.max)}${essChip(b.ess, true)}<small>${esc(b.topic)}</small></span>` : ''}${f ? `<span class="qf-chip"><i class="chip-dot" style="background:${fieldVar(f)}"></i>${esc(f)}</span>` : isMath ? '<span class="qf-chip none">分野未設定</span>' : ''}
-        <span class="qr-mark">${last ? `${RESULT[last.result]?.mark || '・'} ${RESULT[last.result]?.label || ''}` : '未演習'}</span>
-        <span class="qr-meta">${last ? `${md(last.date)}${last.minutes ? `・${esc(last.minutes)}分` : ''}${cnt > 1 ? `・${cnt}回目` : ''}` : ''}</span></button>`;
-    }).join('')}</div>
-  </section>`;
 }

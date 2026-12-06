@@ -1,11 +1,14 @@
 // 起動とページ切り替え
 import { S, loadCfg, connect, refresh, loadFields, loadAnalysis } from './core.js';
-import { setupView, homeView, englishView, listView, examView, fileView } from './views-main.js';
-import { claudeView, uploadView, settingsView } from './views-more.js';
 import { $, $$, toast } from './ui.js';
+import { disposeCharts } from './charts.js';
+import { setupView, homeView, englishView } from './views-home.js';
+import { listView, examView, fileView } from './views-exam.js';
 import { subjectView, mathView } from './views-subject.js';
 import { problemView } from './views-problem.js';
-import { disposeCharts } from './charts.js';
+import { claudeView } from './views-claude.js';
+import { uploadView } from './views-upload.js';
+import { settingsView } from './views-settings.js';
 
 const ROUTES = {
   '': homeView, en: englishView, math: mathView, list: listView, exam: examView, file: fileView,
@@ -65,9 +68,6 @@ window.addEventListener('hashchange', () => {
   render();
   window.scrollTo(0, 0);
 });
-
-// 以前の版の大問タイマーが残っていれば消す
-try { localStorage.removeItem('kk-qtimer'); } catch { /* ignore */ }
 
 // スマホでは表を縦積みにするので、各セルに見出しを付ける（変更が続いても1フレームに1回だけ）
 let labelQueued = false;

@@ -2,10 +2,11 @@
 export const SUBJECTS = ['英語', '数学', '国語', '現代文', '古文', '漢文', '日本史', '世界史', '地理', '政治経済', '倫理',
   '物理', '化学', '生物', '地学', '小論文', '総合問題', 'リスニング'];
 
-export const ANSWER_DIR = '解答';
+const ANSWER_DIR = '解答';
 export const MOCK_DIR = '模試';
-export const DATA_DIR = 'kakomon-data';
-export const REQ_DIR = 'kakomon-data/requests';
+const DATA_DIR = 'kakomon-data';
+export const REQ_DIR = `${DATA_DIR}/requests`;
+export const PASS_PATH = `${DATA_DIR}/類題検索の合言葉.txt`; // 類題検索モードの合言葉
 
 const SKIP = [ANSWER_DIR + '/', MOCK_DIR + '/', DATA_DIR + '/'];
 const YEAR = /(?:19|20)\d{2}/;
@@ -83,7 +84,9 @@ export function buildCatalog(files, mainUniv) {
 }
 
 // 答案ファイル名の先頭から種類を判定
-export const ANSWER_TYPES = ['自分の答案', '模範解答', '解説', 'Claude解答', '採点', '類題', 'その他'];
+const ANSWER_TYPES = ['自分の答案', '模範解答', '解説', 'Claude解答', '採点', '類題', 'その他'];
+// 自分でアップロードする種類（Claude解答・採点・類題は Claude が作る）
+export const USER_ANSWER_TYPES = ANSWER_TYPES.filter(t => !['Claude解答', '採点', '類題'].includes(t));
 export function answerType(path) {
   const n = path.split('/').pop();
   return ANSWER_TYPES.find(t => n.startsWith(t)) || 'その他';
@@ -109,7 +112,7 @@ export const MATH_FIELDS = [
   { name: '指数・対数', short: '指対' },
   { name: 'その他', short: '他' },
 ];
-export const fieldIndex = name => { const i = MATH_FIELDS.findIndex(f => f.name === name); return i < 0 ? 8 : i; };
+const fieldIndex = name => { const i = MATH_FIELDS.findIndex(f => f.name === name); return i < 0 ? 8 : i; };
 export const fieldShort = name => (name ? MATH_FIELDS[fieldIndex(name)].short : '');
 export const fieldVar = name => (fieldIndex(name) === 8 ? 'var(--f0)' : `var(--f${fieldIndex(name) + 1})`);
 // Claude などが書いた分野名をアプリの分類にそろえる

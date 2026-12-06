@@ -1,24 +1,33 @@
-// 1問の分析ページの部品。自分用のアプリと、ほかの人に配る類題検索モードの両方で使う
-// （記録・PDF・GitHub には触らない）
+// 問題分析の表示部品（難易度の点・本質・分析ページのタブと中身・類題の一覧・問題文）。
+// 自分用のアプリと、ほかの人に配る類題検索モードの両方で使う（記録・PDF には触らない）
 import { esc } from './ui.js';
 import { GitHub } from './gh.js';
 import { splitKey, normalizeField, fieldVar } from './catalog.js';
-import { qHref, levelOf, nandoDots, essChip, similarList, bandOf, stars, fieldOfItem, subLabel } from './analysis.js';
+import { analysisOf } from './core.js';
+import { levelOf, similarList, bandOf, fieldOfItem, subLabel, essName, essDesc, nz } from './analysis.js';
+import { qHref } from './routes.js';
 import { loadLib } from './libs.js';
 import { renderMarkdown } from './md.js';
 
 const STOP = ['', '①すぐ着手できる（最初の一手が定型）', '②数分で着手（途中で方針を1回選ぶ）', '③発想が要る（決め手に気づかないと進めない）', '④多くの受験生が手を付けられない'];
 const LEAD = { 単問: '小問なし', 直列: '前の小問の結果を使う', 並列: '小問どうしは独立', 実験: '前の小問が足がかり', 逆: '後の小問の特別な場合が前の小問' };
 const LOGIC = { 値: '値・式を求める', 存在: '存在・個数が条件', 恒等: '恒等式・すべてで一致', 全称: '「すべての〜で成り立つ」', 証明: '証明が主' };
-export const TYPE = { 実: '実行型（典型の手順が中心）', 混: '小さな気づき＋実行', ひ: 'ひらめき型（非定型の気づきが壁）' };
+const TYPE = { 実: '実行型（典型の手順が中心）', 混: '小さな気づき＋実行', ひ: 'ひらめき型（非定型の気づきが壁）' };
 const TYPICAL = { 高: '有名な典型', 中: '典型手法の組合せ', 低: '類題が少ない' };
 const CASE = { 絶: '絶対値', パ: '文字定数の値・位置', 端: '区間の端・等号', 偶: '偶奇', mod: '剰余', 存: '解・点の存在や個数', 接: '接する・重解', 漸: 'n の値', 図: '図形の配置', 符: '符号・大小', 積0: '積が0', 対応: '要素の対応' };
 const TECH = { 上下界: '上下から評価して絞る', 相加: '相加相乗', 単調: '単調性', mod評価: '剰余で評価', 三角: '三角不等式', 平方和: '平方の和≧0', 微分: '微分', 平方: '平方完成', 図形: '図形で判断', 端点: '端点の比較', 固定: '1文字固定（予選決勝）', 合成: '三角関数の合成', 判別: '判別式', 比: '隣の項の比', 対称: '対称性', mod: '剰余で分類', 偶奇: '偶奇', 回転: '回転', 周期: '周期', 保存: '変わらない量', 置換: '巡回・入れ替え' };
 const tags = (list, dict) => [...new Set((list || []).map(t => dict[t] || t))].map(t => `<span class="tg">${esc(t)}</span>`).join('');
-const nz = v => (v && v !== '-' ? v : '');
+
+// ---------- 小さな部品 ----------
+export const nandoDots = (v, max = 5) => {
+  const n = Math.max(0, Math.min(max, +v || 0));
+  return `<span class="nando" role="img" aria-label="難易度 ${n}／${max}">${'●'.repeat(n)}<i>${'●'.repeat(max - n)}</i></span>`;
+};
+export const essChip = (code, main) => `<span class="ess${main ? ' main' : ''}" title="${esc(essDesc(code))}">${esc(essName(code))}</span>`;
+const stars = v => `<span class="stars" role="img" aria-label="難易度 ${v}／5（この問題を3とする）">${'★'.repeat(v)}<i>${'★'.repeat(5 - v)}</i></span>`;
 
 // $...$ を含む文字列は、あとで KaTeX にかける
-export const rich = s => `<span class="rich">${esc(s)}</span>`;
+const rich = s => `<span class="rich">${esc(s)}</span>`;
 
 export const fieldColorOf = it => { const f = normalizeField(fieldOfItem(it)); return f ? fieldVar(f) : 'var(--f0)'; };
 export const topicOf = it => it.card?.題材 || it.題材 || '';
@@ -133,7 +142,7 @@ export function analysisPane(items) {
 
 // ---------- 類題タブ ----------
 // opts.mark(it)：その問題に付ける印（自分用では最新の結果）。opts.after(it)：一覧の下に足す HTML
-export const SIM_FIRST = 10;
+const SIM_FIRST = 10;
 export function simCount(items) { return items.reduce((n, it) => n + similarList(it, { limit: 200 }).length, 0); }
 
 export function similarPane(items, opts = {}) {
@@ -203,6 +212,24 @@ export function bindSims(el) {
     });
     draw();
   }
+}
+
+// ---------- 大問の記録ダイアログに出す短い要約 ----------
+export function analysisBlock(key, n) {
+  const list = analysisOf(key, n);
+  if (!list.length) return '';
+  return `<section class="ana">${list.map(it => {
+    const lv = levelOf(it);
+    return `<div class="ana-q">
+      <div class="ana-top">${list.length > 1 ? `<b>［${esc(subLabel(it.sub))}］</b>` : ''}<span class="ana-field">${esc(fieldOfItem(it))}</span>${nandoDots(lv.v, lv.max)}<span class="ana-nando">${esc(lv.label)}</span></div>
+      <p class="ana-topic">${esc(topicOf(it))}</p>
+      <div class="ess-row">${essChip(it.本質主, true)}${(it.本質副 || []).map(c => essChip(c, false)).join('')}</div>
+      ${it.本質文 ? `<p class="ana-line">${esc(it.本質文)}</p>` : ''}
+      ${it.最初の一手 ? `<p class="ana-first"><span>最初の一手</span>${esc(it.最初の一手)}</p>` : ''}
+    </div>`;
+  }).join('')}
+    <a class="btn ana-go" href="${qHref(key, n)}" data-goq>分析と類題を見る</a>
+  </section>`;
 }
 
 // ---------- 数式つきの文字を表示 ----------

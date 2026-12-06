@@ -5,7 +5,7 @@ export const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const ESC = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
 export const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ESC[c]);
 
-export const pad2 = n => String(n).padStart(2, '0');
+const pad2 = n => String(n).padStart(2, '0');
 export const ymd = (d = new Date()) => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
 export const today = () => ymd();
 export const md = s => { // 'YYYY-MM-DD' → 'M/D'
@@ -63,7 +63,7 @@ export function saveBytes(bytes, name, type = 'application/octet-stream') {
   setTimeout(() => URL.revokeObjectURL(url), 60000);
 }
 
-export async function copyText(text) {
+async function copyText(text) {
   try { await navigator.clipboard.writeText(text); return true; } catch {
     const ta = document.createElement('textarea');
     ta.value = text; document.body.appendChild(ta); ta.select();
@@ -71,6 +71,7 @@ export async function copyText(text) {
     ta.remove(); return ok;
   }
 }
+export const copyToast = async text => toast((await copyText(text)) ? 'コピーしました' : 'コピーできませんでした');
 
 // 大きい写真はアップロード前に縮小（リポジトリを重くしないため）
 export async function shrinkImage(file, maxSide = 2400, quality = 0.85) {

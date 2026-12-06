@@ -1,14 +1,15 @@
 // アプリ全体の状態と、GitHub とのやりとり
 import { GitHub, b64FromBytes } from './gh.js';
-import { Store } from './store.js';
+import { Store, STORE_KEYS } from './store.js';
 import { buildCatalog, normalizeField } from './catalog.js';
 import { $ } from './ui.js';
 
 export const S = { cfg: {}, gh: null, store: null, files: [], cat: null, fields: {}, analysis: { byQ: new Map(), byUid: new Map(), all: [], names: {}, groups: [], ver: 0 }, rerender: () => {} };
-export const FIELDS_PATH = 'kakomon-data/fields.json';
+const FIELDS_PATH = 'kakomon-data/fields.json';
 
 const CFG = 'kk-cfg';
 const TREE = 'kk-tree';
+const BLOBS = 'kk-blobs'; // ファイルの中身のキャッシュ
 
 // 一橋大の制限時間を初期値にしている（設定で変更可）
 export const DEFAULT_LIMITS = { 英語: 120, 数学: 120, 国語: 100, 日本史: 120, 世界史: 120, 地理: 120 };
@@ -24,6 +25,13 @@ export function loadCfg() {
 }
 export function saveCfg() {
   try { localStorage.setItem(CFG, JSON.stringify(S.cfg)); } catch { /* ignore */ }
+}
+// この端末に置いた記録とファイル一覧を消す（別のリポジトリにつなぎ直すとき・ログアウトのとき）
+export function clearLocalData() {
+  for (const k of [...STORE_KEYS, TREE]) { try { localStorage.removeItem(k); } catch { /* ignore */ } }
+}
+export async function clearBlobCache() {
+  try { await caches.delete(BLOBS); } catch { /* 使えない環境 */ }
 }
 export const limitFor = subject => +S.cfg.limits[subject] || 90;
 
@@ -105,7 +113,7 @@ export async function loadAnalysis() {
 }
 
 // 本質分類.md の表（| S01 | 名前 | 説明 |）から、記号→名前・説明
-export function essNames(text) {
+function essNames(text) {
   const names = {};
   for (const line of String(text).split('\n')) {
     const p = line.split('|').map(x => x.trim());
@@ -156,12 +164,12 @@ export const qnFor = (univ, subject) => {
 export const targetFor = (univ, subject) => +(S.store?.subj(univ, subject).target) || 60;
 export const fieldOf = (key, n) => S.store.data.exams[key]?.qs?.[n]?.field || S.fields[key]?.[n - 1] || normalizeField(analysisOf(key, n)[0]?.分野);
 
-export function upsertFile(f) {
+function upsertFile(f) {
   const i = S.files.findIndex(x => x.path === f.path);
   if (i >= 0) S.files[i] = f; else S.files.push(f);
   rebuild();
 }
-export function removeFile(path) {
+function removeFile(path) {
   S.files = S.files.filter(x => x.path !== path);
   rebuild();
 }
@@ -173,7 +181,7 @@ export async function getBytes(file) {
   if (!f) throw new Error('ファイルが見つかりません');
   const key = new URL(`blob-cache/${f.sha}`, location.href).href;
   let cache = null;
-  try { cache = await caches.open('kk-blobs'); } catch { /* 使えない環境 */ }
+  try { cache = await caches.open(BLOBS); } catch { /* 使えない環境 */ }
   if (cache) {
     const hit = await cache.match(key);
     if (hit) return new Uint8Array(await hit.arrayBuffer());
@@ -203,7 +211,7 @@ const SYNC = {
   saved: ['同期済み', ''], saving: ['保存中…', 'busy'], dirty: ['未保存', 'busy'],
   loading: ['読み込み中…', 'busy'], error: ['同期エラー（押して再試行）', 'err'],
 };
-export function showSync(state, err) {
+function showSync(state, err) {
   const el = $('#sync');
   if (!el) return;
   const [label, cls] = SYNC[state] || SYNC.saved;

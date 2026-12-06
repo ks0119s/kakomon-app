@@ -32,7 +32,7 @@ function aliases(cat) {
   return map;
 }
 
-export function shortName(cat, univ) {
+function shortName(cat, univ) {
   const c = aliases(cat).get(univ);
   if (c?.size) return [...c].sort((a, b) => b[1] - a[1])[0][0];
   return univ.replace(/大学?$/, '') || univ;

@@ -9,7 +9,7 @@ function tipEl() {
   if (!t) { t = document.createElement('div'); t.id = 'tip'; t.setAttribute('role', 'tooltip'); document.body.appendChild(t); }
   return t;
 }
-export function showTip(html, x, y) {
+function showTip(html, x, y) {
   const t = tipEl();
   t.innerHTML = html;
   t.style.display = 'block';
@@ -17,7 +17,7 @@ export function showTip(html, x, y) {
   t.style.left = Math.max(8, Math.min(window.innerWidth - w - 8, x - w / 2)) + 'px';
   t.style.top = Math.max(8, y - h - 14) + 'px';
 }
-export function hideTip() { const t = document.getElementById('tip'); if (t) t.style.display = 'none'; }
+function hideTip() { const t = document.getElementById('tip'); if (t) t.style.display = 'none'; }
 
 // 得点率の推移（1系列＋目標の点線）。pts: [{ label, y(0-100), tip }]
 export function lineChart(box, pts, { target, color = 'var(--sc)' } = {}) {

@@ -5,8 +5,9 @@
 import { S, buildAnalysis, qnFor } from './core.js';
 import { esc } from './ui.js';
 import { splitKey, subjectColor, fieldShort, normalizeField, MATH_FIELDS, fieldVar } from './catalog.js';
-import { qHref, levelOf, nandoDots, essChip, essName, fieldOfItem, warmIndex } from './analysis.js';
-import { headMeta, tabBar, bindTabs, tabFromArg, analysisPane, similarPane, simCount, bindSims, hydrate, topicOf, qTitle, fieldColorOf, fetchProblemText, problemText, TEXT_BRANCH } from './problem-parts.js';
+import { levelOf, essName, fieldOfItem, warmIndex } from './analysis.js';
+import { qHref } from './routes.js';
+import { nandoDots, essChip, headMeta, tabBar, bindTabs, tabFromArg, analysisPane, similarPane, simCount, bindSims, hydrate, topicOf, qTitle, fieldColorOf, fetchProblemText, problemText, TEXT_BRANCH } from './problem-parts.js';
 import { renderMarkdown } from './md.js';
 import { loadLib } from './libs.js';
 
@@ -201,7 +202,7 @@ function problemPage(el, arg) {
   </div>
   <div class="pv-pane" data-pane="sim">${similarPane(items)}</div>
   </div>`;
-  bindTabs(el, `#/q/${encodeURIComponent(`${key}|${n}`)}`, tabs, cur);
+  bindTabs(el, qHref(key, n), tabs, cur);
   bindSims(el);
   hydrate(el).catch(() => {});
   const box = el.querySelector('#ptext');

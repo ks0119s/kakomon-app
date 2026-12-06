@@ -1,11 +1,12 @@
-// 問題分析（分野・難易度・本質・類題カード）と、類題の探し方
+// 問題分析（分野・難易度・本質・類題カード）の読み方と、類題の探し方（計算だけ。表示は problem-parts.js）
 import { S, analysisOf } from './core.js';
-import { esc } from './ui.js';
 import { splitKey } from './catalog.js';
 
-export const qHref = (key, n) => `#/q/${encodeURIComponent(`${key}|${n}`)}`;
 export const essName = code => S.analysis.names[code]?.name || code || '';
+export const essDesc = code => S.analysis.names[code]?.desc || '';
 export const subLabel = sub => ({ I: 'Ⅰ', II: 'Ⅱ' }[sub] || sub || '');
+export const fieldOfItem = it => it.card?.分野 || it.分野 || '';
+export const nz = v => (v && v !== '-' ? v : ''); // 「-」は空欄の意味
 
 // ---------- 難易度（1〜5。類題カードの再評価を優先、なければ data.json の4段階） ----------
 const LEVELS = ['', '易', 'やや易', '標準', 'やや難', '難'];
@@ -14,13 +15,6 @@ export function levelOf(it) {
   const v = +it.難 || 0;
   return { v, max: 4, label: v ? `${v}／4` : '' };
 }
-export const nandoDots = (v, max = 5) => {
-  const n = Math.max(0, Math.min(max, +v || 0));
-  return `<span class="nando" role="img" aria-label="難易度 ${n}／${max}">${'●'.repeat(n)}<i>${'●'.repeat(max - n)}</i></span>`;
-};
-export const essChip = (code, main) => `<span class="ess${main ? ' main' : ''}" title="${esc(S.analysis.names[code]?.desc || '')}">${esc(essName(code))}</span>`;
-export const hasAnalysis = (key, n) => analysisOf(key, n).length > 0;
-export const fieldOfItem = it => it.card?.分野 || it.分野 || '';
 
 // 大問マップ・大問行の1行要約
 export function briefOf(key, n) {
@@ -52,7 +46,6 @@ function grams(s) {
   }
   return out;
 }
-const nz = v => (v && v !== '-' ? v : '');
 const TEXT = {
   A: it => it.card?.特徴?.A,
   chain: it => (it.card?.構造 || []).join(' '),
@@ -160,9 +153,8 @@ function scaleOf(ix) {
   return sc;
 }
 const CURATED_FLOOR = { 同型: 92, 決め手が同じ: 80, 題材が近い: 70 };
-export const BANDS = [[90, 'ほぼ同型'], [80, '非常に近い類題'], [70, '明確な類題'], [60, '準類題'], [50, '一部が共通']];
+const BANDS = [[90, 'ほぼ同型'], [80, '非常に近い類題'], [70, '明確な類題'], [60, '準類題'], [50, '一部が共通']];
 export const bandOf = s => (BANDS.find(([t]) => s >= t) || [0, ''])[1];
-export const stars = v => `<span class="stars" role="img" aria-label="難易度 ${v}／5（この問題を3とする）">${'★'.repeat(v)}<i>${'★'.repeat(5 - v)}</i></span>`;
 
 // base と cand の類似度（0〜100）と、その内訳・類似点
 export function similarity(base, cand) {
@@ -212,22 +204,4 @@ export function similarList(base, { limit = 10, min = 50 } = {}) {
   const pri = s => s.score + (s.star === 3 || s.star === 4 ? 2 : s.star <= 1 ? -4 : s.star === 2 ? -1 : 0);
   out.sort((x, y) => pri(y) - pri(x) || y.score - x.score || (splitKey(y.it.key).year ?? 0) - (splitKey(x.it.key).year ?? 0));
   return out.slice(0, limit);
-}
-
-// ---------- 大問ダイアログ用の短い要約 ----------
-export function analysisBlock(key, n) {
-  const list = analysisOf(key, n);
-  if (!list.length) return '';
-  return `<section class="ana">${list.map(it => {
-    const lv = levelOf(it);
-    return `<div class="ana-q">
-      <div class="ana-top">${list.length > 1 ? `<b>［${esc(subLabel(it.sub))}］</b>` : ''}<span class="ana-field">${esc(fieldOfItem(it))}</span>${nandoDots(lv.v, lv.max)}<span class="ana-nando">${esc(lv.label)}</span></div>
-      <p class="ana-topic">${esc(it.card?.題材 || it.題材)}</p>
-      <div class="ess-row">${essChip(it.本質主, true)}${(it.本質副 || []).map(c => essChip(c, false)).join('')}</div>
-      ${it.本質文 ? `<p class="ana-line">${esc(it.本質文)}</p>` : ''}
-      ${it.最初の一手 ? `<p class="ana-first"><span>最初の一手</span>${esc(it.最初の一手)}</p>` : ''}
-    </div>`;
-  }).join('')}
-    <a class="btn ana-go" href="${qHref(key, n)}" data-goq>分析と類題を見る</a>
-  </section>`;
 }

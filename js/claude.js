@@ -1,6 +1,6 @@
 // Claude 連携：依頼ファイル（GitHub経由）と API による即時作成
 import { REQ_DIR, MOCK_DIR, answerDir, examTitle, MATH_FIELDS } from './catalog.js';
-import { stamp, nowText, ymd } from './ui.js';
+import { stamp, nowText } from './ui.js';
 
 // 科目ごとの解答の書き方
 const RULES = {
@@ -27,7 +27,7 @@ const RULES = {
 for (const s of ['日本史', '世界史', '地理', '政治経済', '倫理']) RULES[s] = RULES.論述;
 for (const s of ['現代文', '古文', '漢文']) RULES[s] = RULES.国語;
 const DEFAULT_RULE = ['各設問に「解答例」と「解説」を書く。'];
-export const rulesFor = subject => [...(RULES[subject] || DEFAULT_RULE), '出力は Markdown（見出しと箇条書き）。装飾はしない。'];
+const rulesFor = subject => [...(RULES[subject] || DEFAULT_RULE), '出力は Markdown（見出しと箇条書き）。装飾はしない。'];
 
 const GRADING = [
   '問題PDFと答案を照らし合わせ、設問ごとに「得点の目安／配点」「よい点」「減点箇所と理由」「書き直し例」を書く。',
@@ -260,4 +260,3 @@ export const MODELS = [
   ['claude-haiku-5-5', 'Claude Haiku 5.5（速い・安い）'],
 ];
 
-export const todayStr = () => ymd();

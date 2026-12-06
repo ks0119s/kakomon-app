@@ -48,5 +48,26 @@
 
 トークンと APIキーは、開いた端末のブラウザにだけ保存される。
 
+## ファイルの構成（js/）
+| ファイル | 中身 |
+|---|---|
+| `app.js` | 起動とページの切り替え |
+| `routes.js` | 画面のアドレス（`#/exam/…` など） |
+| `core.js` | アプリ全体の状態、GitHub とのやりとり、分析データの読み込み |
+| `gh.js` / `store.js` | GitHub API／記録（records.json）の同期 |
+| `catalog.js` / `naming.js` | ファイル一覧から過去問の目録を作る／ファイル名の決まり |
+| `stats.js` | 記録の集計（成績・分野別の得点率・次に解く1題） |
+| `analysis.js` | 問題分析の読み方と類題の探し方（計算だけ） |
+| `problem-parts.js` | 問題分析の表示部品（分析ページ・類題の一覧・問題文）。類題検索モードと共用 |
+| `qrecord.js` | 大問ごとの記録（記録ダイアログ・大問の一覧） |
+| `views-home.js` | 初期設定・ホーム・英語のページ |
+| `views-subject.js` | 教科のページ（数学の大問マップ・分野別の得点率） |
+| `views-exam.js` | 過去問一覧・年度のページ・ファイル表示 |
+| `views-problem.js` | 1問の分析ページ（自分用） |
+| `views-claude.js` / `claude.js` / `claudemd.js` | Claude への依頼の画面と、依頼文・CLAUDE.md の中身 |
+| `views-upload.js` / `views-settings.js` | アップロード／設定 |
+| `share.js` | 類題検索モード（`ruidai/`） |
+| `ui.js` / `charts.js` / `pdfview.js` / `md.js` / `libs.js` | 画面の小道具・グラフ・PDF表示・Markdown表示・ライブラリの読み込み |
+
 ## 使っているライブラリ
 `lib/` に同梱：PDF.js 3.11.174（Apache-2.0）、marked 12.0.2（MIT）、KaTeX 0.16.11（MIT）、DOMPurify 3.1.6（MPL-2.0 / Apache-2.0）

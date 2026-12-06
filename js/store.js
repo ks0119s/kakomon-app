@@ -4,8 +4,9 @@ import { utf8ToB64 } from './gh.js';
 
 export const DATA_PATH = 'kakomon-data/records.json';
 const LS = { data: 'kk-data', sha: 'kk-data-sha', dirty: 'kk-dirty' };
+export const STORE_KEYS = Object.values(LS);
 
-export const emptyData = () => ({ version: 1, exams: {}, mocks: [], subjects: {} });
+const emptyData = () => ({ version: 1, exams: {}, mocks: [], subjects: {} });
 const emptyRec = () => ({ attempts: [], qs: {}, notes: '', redo: false, nextDate: '', tags: [], updatedAt: 0 });
 
 function parse(text) {
@@ -16,7 +17,7 @@ function parse(text) {
 }
 
 // 2つの記録を合わせる（試験・模試ごとに新しい方を採用）
-export function mergeData(a, b) {
+function mergeData(a, b) {
   const out = emptyData();
   for (const k of new Set([...Object.keys(a.exams), ...Object.keys(b.exams)])) {
     const x = a.exams[k], y = b.exams[k];

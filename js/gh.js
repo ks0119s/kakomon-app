@@ -1,7 +1,7 @@
 // GitHub REST API クライアント（非公開リポジトリのファイル一覧・取得・保存）
 const API = 'https://api.github.com';
 
-export const encPath = p => p.split('/').map(encodeURIComponent).join('/');
+const encPath = p => p.split('/').map(encodeURIComponent).join('/');
 
 export function b64FromBytes(bytes) {
   let s = '';
@@ -10,16 +10,16 @@ export function b64FromBytes(bytes) {
   }
   return btoa(s);
 }
-export function bytesFromB64(b64) {
+function bytesFromB64(b64) {
   const bin = atob(b64.replace(/\s/g, ''));
   const out = new Uint8Array(bin.length);
   for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
   return out;
 }
 export const utf8ToB64 = s => b64FromBytes(new TextEncoder().encode(s));
-export const b64ToUtf8 = b => new TextDecoder().decode(bytesFromB64(b));
+const b64ToUtf8 = b => new TextDecoder().decode(bytesFromB64(b));
 
-export class GitHubError extends Error {
+class GitHubError extends Error {
   constructor(status, message) { super(message); this.status = status; }
 }
 

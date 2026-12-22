@@ -160,6 +160,64 @@ export function buildSimilarJob({ key, n, sub = '', inputs, card }) {
   };
 }
 
+// ---- 共通テスト：採点結果をもとに、間違えた問題の解説と分類を頼む ----
+const KT_JOB = '解説と分類';
+export const ktTitle = key => { const [subject, year, kind] = key.split('|'); return `共通テスト ${subject} ${year}年 ${kind}`; };
+
+// wrong は [{q, mine, correct}]（丸数字）。spec は科目の決まり（kyotsu.js の KT_SUBJECTS）
+export function buildKtJob({ key, spec, score, full, wrong, problem, correctPdf }) {
+  const [subject, year, kind] = key.split('|');
+  const title = ktTitle(key);
+  const out = `解答/共通テスト/${subject}/${year}/Claude解説_${kind}_${stamp().slice(0, 13)}.md`;
+  const result = [
+    `採点結果：${score}/${full}点。間違えた問題は次の${wrong.length}問：`,
+    ...wrong.map(w => `   - 解答番号${w.q}：自分の解答 ${w.mine || '未入力'}／正解 ${w.correct}`),
+  ].join('\n');
+  const explain = [
+    '解説は間違えた番号ごとに「解答番号3（③→①）」の形の見出しを立て、「問われていること」「正解の根拠」「選んだ選択肢がなぜ違うか」「覚えておくこと」を短く書く。',
+    '正解は正解PDFに従う。問題文や選択肢は丸ごと書き写さず、必要な箇所だけ触れる。',
+    '出力は Markdown（見出しと箇条書き）。装飾はしない。数式と化学式は $...$ で書く。',
+  ];
+  const classes = [
+    ...spec.dims.map(d => `${d.k}（${d.label}）：次から1つ → ${d.opts.join('／')}`),
+    ...(spec.topic ? ['topic（内容）：何を問う問題かを20字以内で書く。'] : []),
+    ...(spec.wrongField ? ['wrongField：選んだ誤答の分野が正解の分野（field）と違うときだけ、field の選択肢から1つ。'] : []),
+    `cause（原因）：問題と選んだ誤答から推定して、次から1つ → ${spec.causes.join('／')}。未入力の番号と、推定できないものは空にする。`,
+  ];
+  return {
+    type: KT_JOB, key: '', title,
+    inputs: [problem, correctPdf].filter(Boolean), outputs: [out],
+    task: `「${title}」の採点結果をもとに、(1) 間違えた問題の解説を出力ファイルに書き、(2) 間違えた問題の分類を kakomon-data/kyotsu.json の記録に入れてください。\n${result}`,
+    rules: [
+      ...explain,
+      '分類は kakomon-data/kyotsu.json に入れる。アプリも同じファイルを書き換えるので、直前に git pull する。',
+      `items のキー「${key}|解答番号」の記録だけを直す。記録がない番号と deleted: true の番号は解説だけ書き、記録は足さない・戻さない。`,
+      '空の項目だけを埋める。すでに入っている値は本人が直したものかもしれないので変えない。mine・correct・note・tryId などほかの項目は消さない。',
+      ...classes,
+      'cause を入れた記録には "causeGuess": true も付ける（アプリが「推定」と表示する）。',
+      '直した記録の updatedAt を今の時刻（ミリ秒）にし、保存後に JSON として読めることを確かめる。',
+    ],
+    // API で作るときは記録ファイルを直接書けないので、返事の形を決めてアプリが記録に入れる
+    apiTask: `「${title}」の採点結果をもとに、間違えた問題の解説と分類を作ってください。\n${result}`,
+    apiRules: [
+      ...explain,
+      '解説をすべて書いたあとに「===分類===」だけの行を置き、その後に JSON の配列だけを書く（説明やコードの囲みは付けない）。',
+      '配列は間違えた番号ごとに1要素で、{"q": 解答番号の数値, …} の形。入れる項目は次のとおり。',
+      ...classes,
+    ],
+    wish: '',
+  };
+}
+
+// その回の依頼と解説の状態。requests・explains は {path} の配列（新しい順）
+export function ktAsked(key, requests, explains) {
+  const kind = key.split('|')[2];
+  const at = p => p.split('/').pop().match(/\d{8}-\d{4}/)?.[0] || '';
+  const mine = explains.filter(f => f.path.split('/').pop().startsWith(`Claude解説_${kind}_`));
+  const req = requests.find(f => f.path.endsWith(`_${safe(KT_JOB)}_${safe(ktTitle(key)).slice(0, 40)}.md`));
+  return { explain: mine[0] || null, pending: !!req && !mine.some(f => at(f.path) >= at(req.path)) };
+}
+
 export function buildFreeJob({ text, inputs }) {
   return { type: 'その他', key: '', title: text.split('\n')[0].slice(0, 30), inputs, outputs: [], task: text, rules: [], wish: '' };
 }
@@ -211,12 +269,15 @@ export function parseRequest(text) {
 export const claudePrompt = repo =>
   `GitHubリポジトリ ${repo} の kakomon-data/requests/ にある「状態: 未処理」の依頼ファイルを古い順にすべて処理してください。各ファイルの「やること」「書き方」に従って出力ファイルを作り、依頼ファイルの状態を「完了」に書き換えて、main に直接コミット・プッシュしてください。`;
 
+// Claude の新しい画面を、文とリポジトリを入れた状態で開くリンク（アプリが入っていればアプリで開く）
+export const claudeLink = (repo, text) => `https://claude.ai/code/new?q=${encodeURIComponent(text)}&repo=${encodeURIComponent(repo)}`;
+
 // ---- API（Anthropic）で即時作成 ----
 export function apiSystem(job) {
   return [
     'あなたは大学入試の指導に長けた講師です。日本語で答えます。',
-    `依頼：${job.task}`,
-    job.rules.length ? `書き方：\n${list(job.rules.filter(r => r !== B4_RULE))}` : '',
+    `依頼：${job.apiTask || job.task}`,
+    job.rules.length ? `書き方：\n${list((job.apiRules || job.rules).filter(r => r !== B4_RULE))}` : '',
     job.wish ? `追加の要望：${job.wish}` : '',
     job.outputs[1]?.endsWith('_解答.md') ? '出力の形：まず問題、次に「===解答===」だけの行、その後に解答を書く。前置きは書かない。' : '前置きや結びのあいさつは書かず、内容だけを Markdown で出力する。',
   ].filter(Boolean).join('\n\n');

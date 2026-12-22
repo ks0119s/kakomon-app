@@ -207,7 +207,12 @@ export function applyTry(data, examKey, key, t, now = Date.now()) {
     const mine = circled(r.mine), correct = circled(r.correct);
     if (cur?.deleted && prev && String(prev[r.q] ?? '') === r.mine) continue; // 直す前に消した記録は戻さない
     if (!cur || cur.deleted) data.items[id] = { exam: examKey, q: r.q, mine, correct, cause: '', note: '', tryId: t.id, updatedAt: now };
-    else if (cur.tryId === t.id) data.items[id] = { ...cur, mine, correct, updatedAt: now };
+    else if (cur.tryId === t.id) {
+      const next = { ...cur, mine, correct, updatedAt: now };
+      // 選んだ番号を直したら、前の番号から推定した原因は捨てる
+      if (next.causeGuess && cur.mine !== mine) { next.cause = ''; delete next.causeGuess; }
+      data.items[id] = next;
+    }
     else if (!cur.mine && mine) data.items[id] = { ...cur, mine, correct: cur.correct || correct, updatedAt: now };
   }
   settle(data, examKey, key, now);
@@ -233,6 +238,40 @@ function settle(data, examKey, key, now) {
     const other = tries.find(t => wrong.get(t.id).has(it.q));
     data.items[id] = other ? { ...it, tryId: other.id, updatedAt: now } : { exam: examKey, q: it.q, deleted: true, updatedAt: now };
   }
+}
+
+// ---------- Claude に作ってもらった分類 ----------
+// API の返事を「解説」と「分類（===分類=== の後の JSON 配列）」に分ける。分類が読めなければ list は null
+export function splitClassReply(text) {
+  const [body, ...rest] = String(text).split(/^[ \t]*===分類===[ \t]*$/m);
+  const tail = rest.join('\n');
+  let list = null;
+  try {
+    const v = JSON.parse(tail.slice(tail.indexOf('['), tail.lastIndexOf(']') + 1));
+    if (Array.isArray(v)) list = v;
+  } catch { /* 読めないときは解説だけ使う */ }
+  return { md: body.trim(), list };
+}
+
+// 分類を「間違えた問題」に入れる。空の項目だけを埋め（本人が入れた値は変えない）、原因には推定の印を付ける
+export function applyClass(data, examKey, list, now = Date.now()) {
+  const spec = KT_SUBJECTS[examKey.split('|')[0]];
+  const fields = spec.dims.find(d => d.k === 'field').opts;
+  let n = 0;
+  for (const c of list) {
+    const id = `${examKey}|${+c?.q}`;
+    const it = data.items[id];
+    if (!it || it.deleted) continue;
+    const next = { ...it };
+    let changed = false;
+    const fill = (k, v) => { if (!next[k] && v) { next[k] = v; changed = true; return true; } return false; };
+    for (const d of spec.dims) fill(d.k, d.opts.includes(c[d.k]) ? c[d.k] : '');
+    if (spec.topic) fill('topic', typeof c.topic === 'string' ? c.topic.trim().slice(0, 40) : '');
+    if (spec.wrongField && fields.includes(c.wrongField) && c.wrongField !== next.field) fill('wrongField', c.wrongField);
+    if (it.mine && fill('cause', spec.causes.includes(c.cause) ? c.cause : '')) next.causeGuess = true;
+    if (changed) { data.items[id] = { ...next, updatedAt: now }; n++; }
+  }
+  return n;
 }
 
 // 得点のある回（年度順の一覧・グラフ・平均のもと）

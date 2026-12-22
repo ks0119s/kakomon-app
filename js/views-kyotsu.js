@@ -1,13 +1,15 @@
 // 共通テストのページ（#/kt）。中心は「解答を入力して自動採点」と「得点の推移」
 // #/kt 科目ごとの推移 → #/kt/<科目> グラフと得点一覧 → #/kt/<科目|年|区分> 解答欄と結果
-import { S, uploadBytes, fileAt, getBytes } from './core.js';
-import { esc, toast, dialog, confirmBox, baseName, kb, saveBytes, uid, today, md } from './ui.js';
+import { S, uploadBytes, uploadText, fileAt, getBytes, refresh } from './core.js';
+import { esc, toast, dialog, confirmBox, baseName, kb, saveBytes, uid, today, md, copyToast } from './ui.js';
 import { href } from './routes.js';
 import { scoreChart } from './charts.js';
 import {
   KT_SUBJECTS, KINDS, ROLES, KT_FULL, ktKey, ktPath, parseKtName, ktFiles, itemsOf, ktYears, countBy, partRows, circled,
-  liveTries, scoreOf, grade, numbersOf, applyTry, removeTry, scoredExams, statsOf,
+  liveTries, scoreOf, grade, numbersOf, applyTry, removeTry, scoredExams, statsOf, splitClassReply, applyClass, KT_DIR,
 } from './kyotsu.js';
+import { buildKtJob, ktAsked, claudePrompt, claudeLink } from './claude.js';
+import { submitJob } from './views-claude.js';
 
 const ktHref = (...a) => href('kt', a.join('|'));
 const files = () => ktFiles(S.files);
@@ -89,7 +91,8 @@ function analysis(subject) {
   });
   const blocks = [['回ごと', table(['回', '間違い', '得点'], byExam, [1, 2])]];
   for (const d of spec.dims) blocks.push([`${d.label}別`, table([d.label, '問'], countBy(items, d.k, d.opts), [1])]);
-  if (items.some(x => x.cause)) blocks.push(['原因別', table(['原因', '問'], countBy(items, 'cause', spec.causes), [1])]);
+  const guessed = items.filter(x => x.cause && x.causeGuess).length;
+  if (items.some(x => x.cause)) blocks.push([guessed ? `原因別<small>（うち推定 ${guessed}問）</small>` : '原因別', table(['原因', '問'], countBy(items, 'cause', spec.causes), [1])]);
   if (spec.wrongField) {
     const wrong = items.filter(x => x.wrongField);
     if (wrong.length) blocks.push(['誤答の分野が正解と違った', table(['選んだ誤答の分野', '問'], countBy(wrong, 'wrongField'), [1])]);
@@ -225,7 +228,59 @@ function sheetHtml(k, draft, hasTries) {
   </section>`;
 }
 
-function resultHtml(k, tries) {
+// 採点のあと：Claude に解説と分類を頼むボタンと、できた解説
+function askHtml(nWrong, asked, hasProblem) {
+  if (!nWrong) return '';
+  const link = claudeLink(S.cfg.repo, claudePrompt(S.cfg.repo));
+  const open = asked.explain ? `<a class="btn primary" href="${href('file', asked.explain.path)}">解説を読む</a>` : '';
+  if (asked.pending) return `<div class="ms-ask">
+    <p>依頼を保存しました。Claude に送ると、解説と分類が入ります。</p>
+    <div class="row">
+      <a class="btn primary" href="${esc(link)}" target="_blank" rel="noopener">Claudeを開く（文は入力済み）</a>
+      <button type="button" class="btn" data-act="copyask">文をコピー</button>
+      <button type="button" class="btn" data-act="reload">反映を確かめる</button>
+    </div>
+    ${open ? `<div class="row">${open}</div>` : ''}
+  </div>`;
+  if (!hasProblem) return `<div class="ms-ask">${open ? `<div class="row">${open}</div>` : ''}
+    <p class="muted">この回の問題PDFがないので、解説は頼めません。上の「問題と正解」から追加してください。</p></div>`;
+  return `<div class="ms-ask">
+    <div class="row">${open}<button type="button" class="btn${asked.explain ? '' : ' primary'}" data-act="ask">${asked.explain ? 'もう一度頼む' : 'Claudeに解説と分類を頼む'}</button></div>
+    ${asked.explain ? '' : `<p class="muted">間違えた${nWrong}問の解説を作り、分野・内容・原因を「間違えた問題」に入れます。</p>`}
+  </div>`;
+}
+
+// 依頼を作る。APIキーがあれば、その場で作るか依頼にするかを選ぶ
+async function askClaude(subject, key, k, list, last) {
+  const g = grade(k, last.answers);
+  const pdf = role => list.find(f => f.role === role)?.path;
+  const job = buildKtJob({
+    key, spec: KT_SUBJECTS[subject], score: g.score, full: g.full, problem: pdf('問題'), correctPdf: pdf('正解'),
+    wrong: g.rows.filter(r => !r.ok).map(r => ({ q: r.q, mine: circled(r.mine), correct: circled(r.correct) })),
+  });
+  job.save = async (out, head) => {
+    const { md: text, list: classes } = splitClassReply(out);
+    await uploadText(job.outputs[0], head + text + '\n', `アプリ: ${job.title}の解説`);
+    if (!classes) return '解説は保存しました。分類は読み取れませんでした';
+    S.kt.mutate(d => applyClass(d, key, classes));
+    return '解説を保存して、分類を入れました';
+  };
+  let go = 'queue';
+  if (S.cfg.apiKey) {
+    go = await dialog(`<h2>解説と分類を頼む</h2><p class="muted">${esc(job.title)}</p>
+      <p>「今すぐ作る」はこの画面で作ります（API利用料がかかります）。</p>
+      <div class="row end">
+        <button type="button" class="btn" data-close="">キャンセル</button>
+        <button type="button" class="btn" data-close="queue">GitHub経由で依頼</button>
+        <button type="button" class="btn primary" data-close="api">今すぐ作る（API）</button>
+      </div>`);
+    if (!go) return;
+  }
+  if (S.kt.dirty) await S.kt.save(); // Claude が読む記録を先に保存する
+  return submitJob(job, go);
+}
+
+function resultHtml(k, tries, ask) {
   const last = tries[tries.length - 1];
   const g = grade(k, last.answers);
   const right = g.rows.filter(r => r.ok).length;
@@ -238,6 +293,7 @@ function resultHtml(k, tries) {
     <h2>結果</h2>
     <p class="kt-score"><b>${num(g.score)}</b> / ${g.full}点</p>
     <p>正解 ${right} / ${g.rows.length}問　${md(last.date)}に解答</p>
+    ${askHtml(g.rows.length - right, ask.asked, ask.hasProblem)}
     <table class="kt-tbl ms-res">
       <thead><tr><th>番号</th><th>自分</th><th>正解</th><th>判定</th><th class="n">点</th></tr></thead>
       <tbody>${body}</tbody>
@@ -267,6 +323,7 @@ function examView(el, subject, year, kind) {
   const tries = liveTries(meta);
   const draft = k ? drafts()[key] || (tries.length ? null : { a: {}, edit: null }) : null;
   const parts = partRows(meta.parts, items, meta.first || (k ? numbersOf(k)[0] : 1));
+  const asked = ktAsked(key, S.cat.requests, S.cat.answers.get(`${KT_DIR}|${subject}|${year}`) || []);
   const tags = x => spec.dims.map(d => x[d.k]).filter(Boolean).join('／') + (x.topic ? `　${x.topic}` : '') + (x.wrongField ? `（選んだ誤答は${x.wrongField}）` : '');
 
   const scoreForm = `<form id="sc" class="form"><div class="row">
@@ -296,7 +353,7 @@ function examView(el, subject, year, kind) {
     </form></details>`}
   </section>
 
-  ${k ? (draft ? sheetHtml(k, draft, tries.length > 0) : resultHtml(k, tries)) : `<section>
+  ${k ? (draft ? sheetHtml(k, draft, tries.length > 0) : resultHtml(k, tries, { asked, hasProblem: hasQ(list) })) : `<section>
     <h2>得点</h2>
     <p class="muted">${S.keys ? 'この回は正解表がないので、得点は手で入れます。' : '正解表を読み込んでいます。読み込めないときは、通信を確認してください。'}</p>
     ${scoreForm}
@@ -309,10 +366,10 @@ function examView(el, subject, year, kind) {
       <tbody>${items.map(x => `<tr>
         <td>${x.q}</td>
         <td class="nw">${esc(x.mine || '—')}→${esc(x.correct || '—')}</td>
-        <td>${esc(tags(x)) || '<span class="kt-none">未分類</span>'}${x.cause ? `<br>${esc(x.cause)}` : ''}${x.note ? `<br>${esc(x.note)}` : ''}</td>
+        <td>${esc(tags(x)) || '<span class="kt-none">未分類</span>'}${x.cause ? `<br>${esc(x.cause)}${x.causeGuess ? '（推定）' : ''}` : ''}${x.note ? `<br>${esc(x.note)}` : ''}</td>
         <td class="n"><button type="button" class="btn sm" data-edit="${x.q}">編集</button></td>
       </tr>`).join('')}</tbody></table>
-      <p class="muted">「編集」で分野と原因を入れると、間違いの分析に出ます。</p>` : '<p class="muted">まだ記録がありません。</p>'}
+      <p class="muted">「編集」で分野と原因を入れると、間違いの分析に出ます。${items.some(x => x.causeGuess) ? '（推定）の原因は、編集して保存すると確定します。' : ''}</p>` : '<p class="muted">まだ記録がありません。</p>'}
     ${parts.length && items.length ? `<p class="kt-parts">大問別（間違い/問題数）：${parts.map(p => `${p.name} ${p.miss}/${p.size}`).join('、')}</p>` : ''}
   </section>
 
@@ -390,6 +447,19 @@ function examView(el, subject, year, kind) {
       setDraft(key, null);
       return S.rerender(true);
     }
+    if (act === 'copyask') return copyToast(claudePrompt(S.cfg.repo));
+    if (act === 'reload') {
+      t.disabled = true;
+      try { await refresh(); toast('最新の状態にしました'); } catch (err) { toast('更新できません：' + err.message); }
+      t.disabled = false;
+      return S.rerender(true);
+    }
+    if (act === 'ask') {
+      t.disabled = true;
+      try { await askClaude(subject, key, k, list, tries[tries.length - 1]); } catch (err) { toast('依頼できません：' + err.message); }
+      t.disabled = false;
+      return;
+    }
     if (act === 'add') return itemDialog(subject, key, null);
     if (t.dataset.edit) return itemDialog(subject, key, items.find(x => x.q === +t.dataset.edit));
   };
@@ -439,6 +509,7 @@ async function itemDialog(subject, key, item) {
     if (item && oldId !== id) remove(d);
     // 自動採点で入った記録は、どの採点のものか（tryId）を残す
     d.items[id] = { ...(item && oldId === id ? item : {}), ...v, exam: key, q, mine: circled(v.mine), correct: circled(v.correct), updatedAt: Date.now() };
+    delete d.items[id].causeGuess; // 本人が保存したら、原因は推定ではなくなる
   });
   S.rerender(true);
   if (res.go === 'next') return itemDialog(subject, key, null);

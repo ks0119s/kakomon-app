@@ -1,6 +1,6 @@
 // アプリ本体のキャッシュ（GitHub や Claude への通信には触らない）
 // アプリ本体は「まず最新を取り、つながらないときだけ手元」。古いファイルと新しいファイルが混ざると画面が壊れるため
-const VER = 'kk-v14';
+const VER = 'kk-v15';
 const SHELL = ['./', 'index.html', 'style.css', 'manifest.webmanifest', 'icon.svg'];
 const isLib = u => /\/lib\//.test(u.pathname);
 

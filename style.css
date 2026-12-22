@@ -661,3 +661,6 @@ a.fchip { text-decoration: none; }
 .ms-res .ms-part th { border-bottom: 1px solid var(--ink); padding-top: 14px; font-size: 14px; }
 .ms-res tr.ng td { font-weight: 800; }
 .ms-after { margin-top: 14px; justify-content: flex-end; }
+.ms-ask { margin: 14px 0; padding: 12px 0; border-top: 1px solid var(--ink); border-bottom: 1px solid var(--ink); }
+.ms-ask p { margin: 6px 0; }
+.ms-ask .row { flex-wrap: wrap; gap: 8px; }

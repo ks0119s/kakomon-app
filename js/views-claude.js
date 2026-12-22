@@ -3,7 +3,7 @@ import { S, getBytes, getText, uploadText, deletePath, limitFor } from './core.j
 import { b64FromBytes } from './gh.js';
 import { examTitle, answerType, SUBJECTS, REQ_DIR } from './catalog.js';
 import { esc, toast, dialog, confirmBox, ext, baseName, copyToast, nowText } from './ui.js';
-import { buildAnswerJob, buildExplainJob, buildGradeJob, buildMockJob, buildFreeJob, requestFile, requestPath, parseRequest, claudePrompt, apiSystem, callClaude } from './claude.js';
+import { buildAnswerJob, buildExplainJob, buildGradeJob, buildMockJob, buildFreeJob, requestFile, requestPath, parseRequest, claudePrompt, claudeLink, apiSystem, callClaude } from './claude.js';
 import { href } from './routes.js';
 
 const MIME = { pdf: 'application/pdf', jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp', gif: 'image/gif' };
@@ -90,11 +90,11 @@ export async function submitJob(job, go = 'queue') {
 async function promptDialog(title) {
   const text = claudePrompt(S.cfg.repo);
   await dialog(`<h2>${esc(title)}</h2>
-    <p>Claude（GitHub連携のできる画面）で次の文を送ると、依頼が処理されて結果がアプリに表示されます。</p>
+    <p>Claude（GitHub連携のできる画面）で次の文を送ると、依頼が処理されて結果がアプリに表示されます。「Claudeを開く」なら文は入力済みなので、送るだけです。</p>
     <pre class="prompt">${esc(text)}</pre>
     <div class="row end">
       <button class="btn" data-copy>文をコピー</button>
-      <a class="btn" href="https://claude.ai/code" target="_blank" rel="noopener">Claudeを開く</a>
+      <a class="btn" href="${esc(claudeLink(S.cfg.repo, claudePrompt(S.cfg.repo)))}" target="_blank" rel="noopener">Claudeを開く</a>
       <button class="btn primary" data-close="">閉じる</button>
     </div>`, d => {
     d.querySelector('[data-copy]').onclick = () => copyToast(text);
@@ -127,7 +127,10 @@ async function runApi(job) {
     });
     st.textContent = 'GitHubに保存中…';
     const head = `<!-- ${job.type}：${S.cfg.model}（API）${nowText()} -->\n\n`;
-    if (job.outputs[1]?.endsWith('_解答.md')) {
+    let done = '保存しました';
+    if (job.save) {
+      done = await job.save(out, head);
+    } else if (job.outputs[1]?.endsWith('_解答.md')) {
       const [q, a = ''] = out.split(/^\s*===解答===\s*$/m);
       await uploadText(job.outputs[0], head + q.trim() + '\n', `アプリ: ${job.title}`);
       await uploadText(job.outputs[1], head + a.trim() + '\n', `アプリ: ${job.title}（解答）`);
@@ -135,7 +138,7 @@ async function runApi(job) {
       await uploadText(job.outputs[0], head + out.trim() + '\n', `アプリ: ${job.title}（${job.type}）`);
     }
     d.close();
-    toast('保存しました');
+    toast(done);
     location.hash = href('file', job.outputs[0]);
   } catch (err) {
     if (ctrl.signal.aborted) { toast('中止しました'); return; }
@@ -163,7 +166,7 @@ export function claudeView(el) {
     <pre class="prompt">${esc(claudePrompt(S.cfg.repo))}</pre>
     <div class="row">
       <button class="btn primary" data-act="copy">文をコピー</button>
-      <a class="btn" href="https://claude.ai/code" target="_blank" rel="noopener">Claudeを開く</a>
+      <a class="btn" href="${esc(claudeLink(S.cfg.repo, claudePrompt(S.cfg.repo)))}" target="_blank" rel="noopener">Claudeを開く</a>
       <button class="btn" data-act="free">自由に依頼する</button>
       <button class="btn" data-act="mock">予想問題を作ってもらう</button>
     </div>

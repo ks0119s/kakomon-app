@@ -2,9 +2,10 @@
 import { GitHub, b64FromBytes } from './gh.js';
 import { Store, STORE_KEYS } from './store.js';
 import { buildCatalog, normalizeField } from './catalog.js';
+import { KT_SPEC } from './kyotsu.js';
 import { $ } from './ui.js';
 
-export const S = { cfg: {}, gh: null, store: null, files: [], cat: null, fields: {}, analysis: { byQ: new Map(), byUid: new Map(), all: [], names: {}, groups: [], ver: 0 }, rerender: () => {} };
+export const S = { cfg: {}, gh: null, store: null, kt: null, files: [], cat: null, fields: {}, analysis: { byQ: new Map(), byUid: new Map(), all: [], names: {}, groups: [], ver: 0 }, rerender: () => {} };
 const FIELDS_PATH = 'kakomon-data/fields.json';
 
 const CFG = 'kk-cfg';
@@ -37,12 +38,14 @@ export const limitFor = subject => +S.cfg.limits[subject] || 90;
 
 export function connect() {
   S.store?.dispose();
+  S.kt?.dispose();
   S.gh = new GitHub(S.cfg);
-  S.store = new Store(S.gh, showSync);
-  S.store.onAuthError = () => { if (!S.authError) { S.authError = true; location.hash = '#/setup'; } };
+  S.store = new Store(S.gh, syncState);
+  S.kt = new Store(S.gh, syncState, KT_SPEC); // 共通テストの記録
+  S.store.onAuthError = S.kt.onAuthError = () => { if (!S.authError) { S.authError = true; location.hash = '#/setup'; } };
   try { S.files = JSON.parse(localStorage.getItem(TREE)) || []; } catch { S.files = []; }
   rebuild();
-  showSync(S.store.state);
+  syncState();
 }
 
 export function rebuild() {
@@ -54,12 +57,12 @@ export async function refresh() {
   showSync('loading');
   try {
     // 一覧と記録は互いに待たなくてよい
-    const [files] = await Promise.all([S.gh.tree(), S.store.pull()]);
+    const [files] = await Promise.all([S.gh.tree(), S.store.pull(), S.kt.pull().catch(e => S.kt.setState('error', e))]);
     S.files = files;
     rebuild();
     await Promise.all([loadFields(), loadAnalysis()]);
     S.rerender();
-    showSync(S.store.state);
+    syncState();
   } catch (e) {
     showSync('error', e);
     if (e.status === 401 && !S.authError) { S.authError = true; location.hash = '#/setup'; }
@@ -211,6 +214,16 @@ const SYNC = {
   saved: ['同期済み', ''], saving: ['保存中…', 'busy'], dirty: ['未保存', 'busy'],
   loading: ['読み込み中…', 'busy'], error: ['同期エラー（押して再試行）', 'err'],
 };
+// 2つの記録の状態をまとめて表示する
+function syncState() {
+  const ss = [S.store, S.kt].filter(Boolean);
+  const bad = ss.find(s => s.state === 'error');
+  if (bad) return showSync('error', bad.error);
+  showSync(ss.some(s => s.state === 'saving') ? 'saving' : ss.some(s => s.dirty) ? 'dirty' : 'saved');
+}
+// 未保存の記録をまとめて保存する
+export const saveAll = () => Promise.all([S.store, S.kt].filter(s => s?.dirty).map(s => s.save()));
+export const unsaved = () => !!(S.store?.dirty || S.kt?.dirty);
 function showSync(state, err) {
   const el = $('#sync');
   if (!el) return;

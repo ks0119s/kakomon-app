@@ -1,5 +1,5 @@
 // 起動とページ切り替え
-import { S, loadCfg, connect, refresh, loadFields, loadAnalysis } from './core.js';
+import { S, loadCfg, connect, refresh, loadFields, loadAnalysis, saveAll, unsaved } from './core.js';
 import { $, $$, toast } from './ui.js';
 import { disposeCharts } from './charts.js';
 import { setupView, homeView, englishView } from './views-home.js';
@@ -9,16 +9,17 @@ import { problemView } from './views-problem.js';
 import { claudeView } from './views-claude.js';
 import { uploadView } from './views-upload.js';
 import { settingsView } from './views-settings.js';
+import { ktView } from './views-kyotsu.js';
 
 const ROUTES = {
   '': homeView, en: englishView, math: mathView, list: listView, exam: examView, file: fileView,
-  claude: claudeView, upload: uploadView, settings: settingsView, setup: setupView, subject: subjectView, q: problemView,
+  claude: claudeView, upload: uploadView, settings: settingsView, setup: setupView, subject: subjectView, q: problemView, kt: ktView,
 };
 // 下のメニューのどれを光らせるか（教科のページは英語か数学か）
 const bySubject = arg => (/\|英語(\||$)/.test(arg) ? 'en' : /\|数学(\||$)/.test(arg) ? 'math' : '');
 const NAV = {
   '': () => '', en: () => 'en', math: () => 'math', subject: bySubject, exam: bySubject, q: () => 'math', file: () => '-',
-  list: () => '', claude: () => 'claude', upload: () => '', settings: () => 'settings', setup: () => 'settings',
+  list: () => '', kt: () => 'kt', claude: () => 'claude', upload: () => '', settings: () => 'settings', setup: () => 'settings',
 };
 
 let cleanup = null;
@@ -87,7 +88,7 @@ new MutationObserver(() => {
 $('#sync').onclick = async () => {
   if (!S.store) return;
   try {
-    if (S.store.dirty) await S.store.save();
+    await saveAll();
     await refresh();
     toast('最新の状態にしました');
   } catch (e) { toast('更新できません：' + e.message); }
@@ -95,10 +96,10 @@ $('#sync').onclick = async () => {
 
 // 閉じる前に未保存があれば保存
 document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState === 'hidden' && S.store?.dirty) S.store.save();
+  if (document.visibilityState === 'hidden' && unsaved()) saveAll();
 });
 window.addEventListener('beforeunload', e => {
-  if (S.store?.dirty) { S.store.save(); e.preventDefault(); e.returnValue = ''; }
+  if (unsaved()) { saveAll(); e.preventDefault(); e.returnValue = ''; }
 });
 
 // 新しい版が出たら知らせる（押すと再読み込み）
@@ -106,7 +107,7 @@ function showUpdate() {
   if (document.getElementById('upd')) return;
   const b = document.createElement('button');
   b.id = 'upd'; b.type = 'button'; b.textContent = '新しい版があります。押して更新';
-  b.onclick = () => { if (S.store?.dirty) S.store.save().finally(() => location.reload()); else location.reload(); };
+  b.onclick = () => { if (unsaved()) saveAll().finally(() => location.reload()); else location.reload(); };
   document.body.appendChild(b);
 }
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {

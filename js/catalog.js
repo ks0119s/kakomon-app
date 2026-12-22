@@ -1,4 +1,5 @@
 // リポジトリのファイル一覧から「大学×科目×年度」の過去問カタログを作る
+import { KT_DIR } from './kyotsu.js';
 export const SUBJECTS = ['英語', '数学', '国語', '現代文', '古文', '漢文', '日本史', '世界史', '地理', '政治経済', '倫理',
   '物理', '化学', '生物', '地学', '小論文', '総合問題', 'リスニング'];
 
@@ -8,7 +9,7 @@ const DATA_DIR = 'kakomon-data';
 export const REQ_DIR = `${DATA_DIR}/requests`;
 export const PASS_PATH = `${DATA_DIR}/類題検索の合言葉.txt`; // 類題検索モードの合言葉
 
-const SKIP = [ANSWER_DIR + '/', MOCK_DIR + '/', DATA_DIR + '/'];
+const SKIP = [ANSWER_DIR + '/', MOCK_DIR + '/', DATA_DIR + '/', KT_DIR + '/']; // 共通テストは専用のページ
 const YEAR = /(?:19|20)\d{2}/;
 
 export const examKey = (univ, subject, year) => `${univ}|${subject}|${year ?? '-'}`;

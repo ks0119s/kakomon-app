@@ -8,6 +8,7 @@ import { claudeMd } from './claudemd.js';
 import { subjHref } from './routes.js';
 import { examsOf, univsWith, subjStats, recommend } from './stats.js';
 import { examRow } from './views-exam.js';
+import { KT_SUBJECTS, itemsOf } from './kyotsu.js';
 
 // ---------- 初期設定 ----------
 export function setupView(el) {
@@ -118,7 +119,15 @@ function todoSection(keep = () => true) {
   </section>`;
 }
 
-// ---------- ホーム：まず英語か数学かを選ぶ ----------
+// 共通テストへの入口
+function ktPick() {
+  return `<a class="scard big" href="#/kt" style="--sc:var(--kt)">
+    <span class="scard-name">共通テスト</span>
+    <span class="scard-kpis">${Object.keys(KT_SUBJECTS).map(s => `<span>${s}　間違い <b>${itemsOf(S.kt.data, s).length}</b></span>`).join('')}</span>
+  </a>`;
+}
+
+// ---------- ホーム：まず教科を選ぶ ----------
 export function homeView(el) {
   const main = S.cfg.mainUniv;
   const t = today();
@@ -147,7 +156,7 @@ export function homeView(el) {
     ${days != null && days >= 0 ? `<p class="count"><span>前期試験 ${md(S.cfg.examDate)} まで</span><b>${days}</b><span>日</span></p>` : ''}
   </section>
   <section class="shelf pick">
-    ${pick('英語')}${pick('数学')}
+    ${pick('英語')}${pick('数学')}${ktPick()}
     ${!S.cat.exams.length ? '<p class="muted">PDFがまだありません。<a href="#/upload">アップロード</a></p>' : ''}
   </section>
   ${todoSection()}

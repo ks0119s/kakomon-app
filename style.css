@@ -601,3 +601,19 @@ a.fchip { text-decoration: none; }
 .passf p { margin: 0; }
 .pass-row { display: flex; gap: 8px; }
 .pass-row input { flex: 1; }
+
+/* ---- 共通テスト：黒一色でシンプルに ---- */
+:root { --kt: #1a1a1a; }
+@media (prefers-color-scheme: dark) { :root { --kt: #5a5d63; } }
+.kt-tbl { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; color: var(--ink); }
+.kt-tbl th, .kt-tbl td { border-bottom: 1px solid var(--line-2); padding: 7px 8px 7px 2px; text-align: left; vertical-align: top; }
+.kt-tbl thead th { border-bottom: 2px solid var(--ink); font-size: 13px; white-space: nowrap; }
+.kt-tbl .n { text-align: right; white-space: nowrap; }
+.kt-tbl .nw { white-space: nowrap; }
+.kt-years th:first-child { width: 4.5em; }
+.kt-years tbody td { padding: 0; width: 45%; }
+.kt-years td a { display: block; min-height: 42px; padding: 9px 8px 9px 2px; text-decoration: none; }
+.kt-years td a:hover { background: var(--surface-2); }
+.kt-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); gap: 8px 32px; align-items: start; }
+.kt-total { font-weight: 700; }
+.kt-parts { margin: 12px 0 0; font-size: 14px; }

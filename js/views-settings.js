@@ -1,5 +1,5 @@
 // 設定（試験日・メインの大学・制限時間・Claude API・類題検索モード・ログアウト）
-import { S, saveCfg, getText, uploadText, fileAt, limitFor, rebuild, DEFAULT_LIMITS, clearLocalData, clearBlobCache } from './core.js';
+import { S, saveCfg, getText, uploadText, fileAt, limitFor, rebuild, DEFAULT_LIMITS, clearLocalData, clearBlobCache, saveAll } from './core.js';
 import { PASS_PATH } from './catalog.js';
 import { esc, toast, confirmBox, copyToast } from './ui.js';
 import { MODELS } from './claude.js';
@@ -41,7 +41,7 @@ export function settingsView(el) {
       <button class="btn" data-act="cache">PDFのキャッシュを消す</button>
       <button class="btn" data-act="out">この端末からログアウト</button>
     </div>
-    <p class="muted">記録は ${esc(c.repo)} の kakomon-data/records.json に保存され、どの端末からでも同じ内容が見られます。</p>
+    <p class="muted">記録は ${esc(c.repo)} の kakomon-data/records.json（共通テストは kyotsu.json）に保存され、どの端末からでも同じ内容が見られます。</p>
   </section>`;
   if (fileAt(PASS_PATH)) getText(PASS_PATH).then(t => { const b = el.querySelector('#sharePass'); if (b) b.textContent = t.trim(); }).catch(() => {});
   el.querySelector('#sf').onsubmit = e => {
@@ -67,7 +67,7 @@ export function settingsView(el) {
     if (t.dataset.act === 'cache') { await clearBlobCache(); toast('消しました'); }
     if (t.dataset.act === 'out') {
       if (!(await confirmBox('この端末からトークンとキャッシュを消してログアウトしますか？（GitHubの記録は残ります）', 'ログアウト'))) return;
-      if (S.store.dirty) await S.store.save();
+      await saveAll();
       c.token = ''; c.apiKey = ''; saveCfg();
       clearLocalData();
       await clearBlobCache();

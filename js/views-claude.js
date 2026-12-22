@@ -83,18 +83,18 @@ export async function submitJob(job, go = 'queue') {
   try {
     await uploadText(requestPath(job), requestFile(job), `アプリ: Claudeへの依頼（${job.title}）`);
     S.rerender(true);
-    await promptDialog('依頼をGitHubに保存しました');
+    await promptDialog('依頼をGitHubに保存しました', job.sentence, job.hint);
   } catch (err) { toast('依頼を保存できません：' + err.message); }
 }
 
-async function promptDialog(title) {
-  const text = claudePrompt(S.cfg.repo);
+async function promptDialog(title, text = claudePrompt(S.cfg.repo), hint = '') {
   await dialog(`<h2>${esc(title)}</h2>
     <p>Claude（GitHub連携のできる画面）で次の文を送ると、依頼が処理されて結果がアプリに表示されます。「Claudeを開く」なら文は入力済みなので、送るだけです。</p>
+    ${hint ? `<p>${esc(hint)}</p>` : ''}
     <pre class="prompt">${esc(text)}</pre>
     <div class="row end">
       <button class="btn" data-copy>文をコピー</button>
-      <a class="btn" href="${esc(claudeLink(S.cfg.repo, claudePrompt(S.cfg.repo)))}" target="_blank" rel="noopener">Claudeを開く</a>
+      <a class="btn" href="${esc(claudeLink(S.cfg.repo, text))}" target="_blank" rel="noopener">Claudeを開く</a>
       <button class="btn primary" data-close="">閉じる</button>
     </div>`, d => {
     d.querySelector('[data-copy]').onclick = () => copyToast(text);

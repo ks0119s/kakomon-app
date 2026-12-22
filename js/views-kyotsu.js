@@ -8,7 +8,7 @@ import {
   KT_SUBJECTS, KINDS, ROLES, KT_FULL, ktKey, ktPath, parseKtName, ktFiles, itemsOf, ktYears, countBy, partRows, circled,
   liveTries, scoreOf, grade, numbersOf, applyTry, removeTry, scoredExams, statsOf, splitClassReply, applyClass, KT_DIR,
 } from './kyotsu.js';
-import { buildKtJob, ktAsked, claudePrompt, claudeLink } from './claude.js';
+import { buildKtJob, ktAsked, ktPrompt, claudeLink } from './claude.js';
 import { submitJob } from './views-claude.js';
 
 const ktHref = (...a) => href('kt', a.join('|'));
@@ -229,9 +229,10 @@ function sheetHtml(k, draft, hasTries) {
 }
 
 // 採点のあと：Claude に解説と分類を頼むボタンと、できた解説
-function askHtml(nWrong, asked, hasProblem) {
-  if (!nWrong) return '';
-  const link = claudeLink(S.cfg.repo, claudePrompt(S.cfg.repo));
+const EXTRA_HINT = '正解した問題も解説してほしいときは、文の最後の行に番号を書き足してから送ります。';
+
+function askHtml(key, nWrong, asked, hasProblem) {
+  const link = claudeLink(S.cfg.repo, ktPrompt(S.cfg.repo, key));
   const open = asked.explain ? `<a class="btn primary" href="${href('file', asked.explain.path)}">解説を読む</a>` : '';
   if (asked.pending) return `<div class="ms-ask">
     <p>依頼を保存しました。Claude に送ると、解説と分類が入ります。</p>
@@ -240,13 +241,14 @@ function askHtml(nWrong, asked, hasProblem) {
       <button type="button" class="btn" data-act="copyask">文をコピー</button>
       <button type="button" class="btn" data-act="reload">反映を確かめる</button>
     </div>
+    <p class="muted">${EXTRA_HINT}</p>
     ${open ? `<div class="row">${open}</div>` : ''}
   </div>`;
   if (!hasProblem) return `<div class="ms-ask">${open ? `<div class="row">${open}</div>` : ''}
     <p class="muted">この回の問題PDFがないので、解説は頼めません。上の「問題と正解」から追加してください。</p></div>`;
   return `<div class="ms-ask">
     <div class="row">${open}<button type="button" class="btn${asked.explain ? '' : ' primary'}" data-act="ask">${asked.explain ? 'もう一度頼む' : 'Claudeに解説と分類を頼む'}</button></div>
-    ${asked.explain ? '' : `<p class="muted">間違えた${nWrong}問の解説を作り、分野・内容・原因を「間違えた問題」に入れます。</p>`}
+    ${asked.explain ? '' : `<p class="muted">${nWrong ? `間違えた${nWrong}問の解説を作り、分野・内容・原因を「間違えた問題」に入れます。` : ''}${EXTRA_HINT}</p>`}
   </div>`;
 }
 
@@ -258,23 +260,34 @@ async function askClaude(subject, key, k, list, last) {
     key, spec: KT_SUBJECTS[subject], score: g.score, full: g.full, problem: pdf('問題'), correctPdf: pdf('正解'),
     wrong: g.rows.filter(r => !r.ok).map(r => ({ q: r.q, mine: circled(r.mine), correct: circled(r.correct) })),
   });
+  job.sentence = ktPrompt(S.cfg.repo, key);
+  job.hint = EXTRA_HINT;
+  const wrongCount = g.rows.filter(r => !r.ok).length;
   job.save = async (out, head) => {
     const { md: text, list: classes } = splitClassReply(out);
     await uploadText(job.outputs[0], head + text + '\n', `アプリ: ${job.title}の解説`);
+    if (!wrongCount) return '解説を保存しました';
     if (!classes) return '解説は保存しました。分類は読み取れませんでした';
     S.kt.mutate(d => applyClass(d, key, classes));
     return '解説を保存して、分類を入れました';
   };
   let go = 'queue';
   if (S.cfg.apiKey) {
+    let extra = '';
     go = await dialog(`<h2>解説と分類を頼む</h2><p class="muted">${esc(job.title)}</p>
       <p>「今すぐ作る」はこの画面で作ります（API利用料がかかります）。</p>
+      <div class="form"><label>追加で解説してほしい番号（任意）<input name="extra" placeholder="例：5、8"></label></div>
       <div class="row end">
         <button type="button" class="btn" data-close="">キャンセル</button>
         <button type="button" class="btn" data-close="queue">GitHub経由で依頼</button>
         <button type="button" class="btn primary" data-close="api">今すぐ作る（API）</button>
-      </div>`);
+      </div>`, d => {
+      const input = d.querySelector('[name=extra]');
+      input.oninput = () => { extra = input.value.trim(); };
+    });
     if (!go) return;
+    if (extra) job.wish = `正解した解答番号 ${extra} の解説も足してください（分類には入れません）。`;
+    else if (go === 'api' && !wrongCount) return toast('解説してほしい番号を入れてください');
   }
   if (S.kt.dirty) await S.kt.save(); // Claude が読む記録を先に保存する
   return submitJob(job, go);
@@ -293,7 +306,7 @@ function resultHtml(k, tries, ask) {
     <h2>結果</h2>
     <p class="kt-score"><b>${num(g.score)}</b> / ${g.full}点</p>
     <p>正解 ${right} / ${g.rows.length}問　${md(last.date)}に解答</p>
-    ${askHtml(g.rows.length - right, ask.asked, ask.hasProblem)}
+    ${askHtml(ask.key, g.rows.length - right, ask.asked, ask.hasProblem)}
     <table class="kt-tbl ms-res">
       <thead><tr><th>番号</th><th>自分</th><th>正解</th><th>判定</th><th class="n">点</th></tr></thead>
       <tbody>${body}</tbody>
@@ -353,7 +366,7 @@ function examView(el, subject, year, kind) {
     </form></details>`}
   </section>
 
-  ${k ? (draft ? sheetHtml(k, draft, tries.length > 0) : resultHtml(k, tries, { asked, hasProblem: hasQ(list) })) : `<section>
+  ${k ? (draft ? sheetHtml(k, draft, tries.length > 0) : resultHtml(k, tries, { key, asked, hasProblem: hasQ(list) })) : `<section>
     <h2>得点</h2>
     <p class="muted">${S.keys ? 'この回は正解表がないので、得点は手で入れます。' : '正解表を読み込んでいます。読み込めないときは、通信を確認してください。'}</p>
     ${scoreForm}
@@ -447,7 +460,7 @@ function examView(el, subject, year, kind) {
       setDraft(key, null);
       return S.rerender(true);
     }
-    if (act === 'copyask') return copyToast(claudePrompt(S.cfg.repo));
+    if (act === 'copyask') return copyToast(ktPrompt(S.cfg.repo, key));
     if (act === 'reload') {
       t.disabled = true;
       try { await refresh(); toast('最新の状態にしました'); } catch (err) { toast('更新できません：' + err.message); }

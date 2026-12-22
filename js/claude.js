@@ -164,15 +164,20 @@ export function buildSimilarJob({ key, n, sub = '', inputs, card }) {
 const KT_JOB = '解説と分類';
 export const ktTitle = key => { const [subject, year, kind] = key.split('|'); return `共通テスト ${subject} ${year}年 ${kind}`; };
 
+// Claude に送る文。正解した問題も頼めるように、番号を書き足す空欄の行を最後に付ける
+const EXTRA = '追加で解説してほしい番号';
+export const ktPrompt = (repo, key) => `${claudePrompt(repo)}\n${EXTRA}（${ktTitle(key).replace('共通テスト ', '')}）：`;
+
 // wrong は [{q, mine, correct}]（丸数字）。spec は科目の決まり（kyotsu.js の KT_SUBJECTS）
 export function buildKtJob({ key, spec, score, full, wrong, problem, correctPdf }) {
   const [subject, year, kind] = key.split('|');
   const title = ktTitle(key);
   const out = `解答/共通テスト/${subject}/${year}/Claude解説_${kind}_${stamp().slice(0, 13)}.md`;
-  const result = [
+  const result = wrong.length ? [
     `採点結果：${score}/${full}点。間違えた問題は次の${wrong.length}問：`,
     ...wrong.map(w => `   - 解答番号${w.q}：自分の解答 ${w.mine || '未入力'}／正解 ${w.correct}`),
-  ].join('\n');
+  ].join('\n') : `採点結果：${score}/${full}点。間違えた問題はありません。`;
+  const extra = `依頼と一緒に送られた文の「${EXTRA}」に番号があれば、その番号（正解した問題）の解説も同じ出力ファイルに足す。足した番号の分類や記録は変えない。`;
   const explain = [
     '解説は間違えた番号ごとに「解答番号3（③→①）」の形の見出しを立て、「問われていること」「正解の根拠」「選んだ選択肢がなぜ違うか」「覚えておくこと」を短く書く。',
     '正解は正解PDFに従う。問題文や選択肢は丸ごと書き写さず、必要な箇所だけ触れる。',
@@ -184,7 +189,7 @@ export function buildKtJob({ key, spec, score, full, wrong, problem, correctPdf 
     ...(spec.wrongField ? ['wrongField：選んだ誤答の分野が正解の分野（field）と違うときだけ、field の選択肢から1つ。'] : []),
     `cause（原因）：問題と選んだ誤答から推定して、次から1つ → ${spec.causes.join('／')}。未入力の番号と、推定できないものは空にする。`,
   ];
-  return {
+  const job = {
     type: KT_JOB, key: '', title,
     inputs: [problem, correctPdf].filter(Boolean), outputs: [out],
     task: `「${title}」の採点結果をもとに、(1) 間違えた問題の解説を出力ファイルに書き、(2) 間違えた問題の分類を kakomon-data/kyotsu.json の記録に入れてください。\n${result}`,
@@ -196,6 +201,7 @@ export function buildKtJob({ key, spec, score, full, wrong, problem, correctPdf 
       ...classes,
       'cause を入れた記録には "causeGuess": true も付ける（アプリが「推定」と表示する）。',
       '直した記録の updatedAt を今の時刻（ミリ秒）にし、保存後に JSON として読めることを確かめる。',
+      extra,
     ],
     // API で作るときは記録ファイルを直接書けないので、返事の形を決めてアプリが記録に入れる
     apiTask: `「${title}」の採点結果をもとに、間違えた問題の解説と分類を作ってください。\n${result}`,
@@ -206,6 +212,13 @@ export function buildKtJob({ key, spec, score, full, wrong, problem, correctPdf 
       ...classes,
     ],
     wish: '',
+  };
+  if (wrong.length) return job;
+  const only = `「${title}」の依頼の文の「${EXTRA}」にある番号の解説を書いてください。\n${result}`;
+  return {
+    ...job,
+    task: `${only}\n番号がどこにも書かれていなければ、何番かを本人に聞いてください。`, rules: [...explain, extra],
+    apiTask: only, apiRules: explain,
   };
 }
 

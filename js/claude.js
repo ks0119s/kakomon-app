@@ -192,6 +192,17 @@ const KT_EXPLAIN = {
     range: 'どの分野・単元・テーマの問題か',
   },
 };
+// 調べるときに参照する資料。Drive や Web を開ける依頼のときだけ入れる（API で作るときは開けない）
+const KT_REFER = {
+  世界史: [
+    [
+      '解説は、必要に応じて次の2つを参照して調べる。',
+      '  - 大久保プリント：Googleドライブのフォルダ「大久保大先生の世界史プリント」にある穴埋まり版PDF。72期の①序章〜⑧大航海時代・ルネサンス（ファイル名は「①72期序章～世界史穴埋まりプリント.pdf」の形）と、19世紀以降は70期高３の第13〜19章。該当する範囲のファイルだけ読む。',
+      '  - Webサイト「世界史の窓」（y-history.net）：用語や出来事の名前で検索して、該当するページを読む。',
+      '  - 参照した番号には、最後に「参照：大久保プリント No.（右上の通しNo.）／世界史の窓「項目名」」を書く。内容は書き写さず自分の言葉でまとめる。開けなかったときは、参照できなかったと書く。',
+    ].join('\n'),
+  ],
+};
 // 正解PDFと同じ呼び方（世界史は2025年度から科目が変わった）
 export const ktExamName = key => {
   const [subject, year, kind] = key.split('|');
@@ -227,6 +238,7 @@ export function buildKtJob({ key, spec, score, full, wrong, problem, correctPdf 
   ].join('\n') : `採点結果：${score}/${full}点。間違えた問題はありません。`;
   const extra = `依頼と一緒に送られた文の「${EXTRA}」に番号があれば、その番号（正解した問題）の解説も同じ出力ファイルに足す。足した番号の分類や記録は変えない。`;
   const explain = ktExplainRules(subject);
+  const refer = KT_REFER[subject] || [];
   const using = `${ktExamName(key)}の問題PDFと正解PDFを使います。`;
   const classes = [
     ...spec.dims.map(d => `${d.k}（${d.label}）：次から1つ → ${d.opts.join('／')}`),
@@ -240,6 +252,7 @@ export function buildKtJob({ key, spec, score, full, wrong, problem, correctPdf 
     task: `「${title}」の採点結果をもとに、(1) 間違えた問題の解説を出力ファイルに書き、(2) 間違えた問題の分類を kakomon-data/kyotsu.json の記録に入れてください。\n${using}\n${result}`,
     rules: [
       ...explain,
+      ...refer,
       '分類は kakomon-data/kyotsu.json に入れる。アプリも同じファイルを書き換えるので、直前に git pull する。',
       `items のキー「${key}|解答番号」の記録だけを直す。記録がない番号と deleted: true の番号は解説だけ書き、記録は足さない・戻さない。`,
       '空の項目だけを埋める。すでに入っている値は本人が直したものかもしれないので変えない。mine・correct・note・tryId などほかの項目は消さない。',
@@ -263,7 +276,7 @@ export function buildKtJob({ key, spec, score, full, wrong, problem, correctPdf 
   const only = `「${title}」の依頼の文の「${EXTRA}」にある番号の解説を書いてください。\n${using}\n${result}`;
   return {
     ...job,
-    task: `${only}\n番号がどこにも書かれていなければ、何番かを本人に聞いてください。`, rules: [...explain, extra],
+    task: `${only}\n番号がどこにも書かれていなければ、何番かを本人に聞いてください。`, rules: [...explain, ...refer, extra],
     apiTask: only, apiRules: explain,
   };
 }

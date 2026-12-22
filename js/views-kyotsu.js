@@ -1,9 +1,12 @@
-// 共通テストのページ（#/kt）：科目の選択 → 年度 × 本試・追試 と間違いの分析 → 1回分のページ
+// 共通テストのページ（#/kt）。中心は「解答を入力して自動採点」と「得点の推移」
+// #/kt 科目ごとの推移 → #/kt/<科目> グラフと得点一覧 → #/kt/<科目|年|区分> 解答欄と結果
 import { S, uploadBytes, fileAt, getBytes } from './core.js';
-import { esc, toast, dialog, confirmBox, baseName, kb, saveBytes } from './ui.js';
+import { esc, toast, dialog, confirmBox, baseName, kb, saveBytes, uid, today, md } from './ui.js';
 import { href } from './routes.js';
+import { scoreChart } from './charts.js';
 import {
-  KT_SUBJECTS, KINDS, ROLES, ktKey, ktPath, parseKtName, ktFiles, itemsOf, ktYears, countBy, partRows, circled,
+  KT_SUBJECTS, KINDS, ROLES, KT_FULL, ktKey, ktPath, parseKtName, ktFiles, itemsOf, ktYears, countBy, partRows, circled,
+  liveTries, scoreOf, grade, numbersOf, applyTry, removeTry, scoredExams, statsOf,
 } from './kyotsu.js';
 
 const ktHref = (...a) => href('kt', a.join('|'));
@@ -18,26 +21,53 @@ export function ktView(el, arg) {
   return subjectView(el, subject);
 }
 
-// ---------- 科目の選択 ----------
-export function ktCard(subject, fs = files()) {
-  const color = KT_SUBJECTS[subject].color;
-  const keys = ktYears(subject, fs, data()).slice().reverse().flatMap(y => KINDS.map(k => ktKey(subject, y, k)));
-  const items = itemsOf(data(), subject);
-  const recorded = new Set(items.map(x => x.exam));
-  const n = keys.filter(k => hasQ(fs.get(k))).length;
-  return `<a class="scard" href="${ktHref(subject)}" style="--sc:${color}">
-    <span class="scard-name">${subject}</span>
-    <span class="scard-main"><b>${n}</b><small> 回分の過去問</small></span>
-    <span class="strip" aria-hidden="true">${keys.map(k => `<i class="${recorded.has(k) || data().exams[k]?.score != null ? 'st-done' : hasQ(fs.get(k)) ? 'st-plan' : ''}"></i>`).join('')}</span>
-    <span class="scard-kpis"><span>間違いの記録 <b>${items.length}</b>問</span></span>
-  </a>`;
+// ---------- 推移のグラフ ----------
+const legend = '<p class="kt-legend"><span><i class="ln"></i>●本試</span><span><i class="ln dash"></i>○追試</span></p>';
+
+function byYear(subject, links) {
+  const years = ktYears(subject, files(), data()).reverse();
+  const got = new Map(scoredExams(data(), subject).map(x => [x.key, x.score]));
+  const series = KINDS.map((kind, k) => ({
+    dash: k === 1,
+    pts: years.map(y => {
+      const sc = got.get(ktKey(subject, y, kind));
+      return sc == null ? null : { y: sc, hollow: k === 1, tip: `${y}年${kind} ${sc}点`, href: links ? ktHref(subject, y, kind) : '' };
+    }),
+  }));
+  return { labels: years.map(String), series, max: KT_FULL[subject], links };
 }
 
+// 解いた順：採点は1回ずつ。手で入れた点は入れた日があるものだけ
+function byTime(subject) {
+  const list = [];
+  for (const [key, e] of Object.entries(data().exams)) {
+    const [s, year, kind] = key.split('|');
+    if (s !== subject) continue;
+    const tries = liveTries(e);
+    if (tries.length) for (const t of tries) list.push({ date: t.date, order: t.id, score: t.score, year, kind });
+    else if (e.date && scoreOf(e) != null) list.push({ date: e.date, order: '', score: scoreOf(e), year, kind });
+  }
+  list.sort((a, b) => a.date.localeCompare(b.date) || a.order.localeCompare(b.order));
+  return {
+    labels: list.map(x => md(x.date)),
+    series: [{ pts: list.map(x => ({ y: x.score, hollow: x.kind === '追試', tip: `${md(x.date)} ${x.year}年${x.kind} ${x.score}点`, href: ktHref(subject, x.year, x.kind) })) }],
+    max: KT_FULL[subject],
+  };
+}
+
+const statLine = subject => {
+  const st = statsOf(data(), subject);
+  return st.n ? `平均 <b>${st.avg}</b>　最高 <b>${st.best}</b>　${st.n}回　<small>${KT_FULL[subject]}点満点</small>` : 'まだ得点がありません';
+};
+
 function homeView(el) {
-  const fs = files();
-  el.innerHTML = `
-  <section class="hub-head"><h1>共通テスト</h1><p class="home-sub">科目を選んでください</p></section>
-  <section class="shelf">${Object.keys(KT_SUBJECTS).map(s => ktCard(s, fs)).join('')}</section>`;
+  el.innerHTML = `<div class="kt-page">
+  <header class="kt-top"><h1>共通テスト</h1></header>
+  ${Object.keys(KT_SUBJECTS).map(s => `<section><a class="kt-card" href="${ktHref(s)}">
+    <div class="kt-cardhead"><h2>${s}</h2><p>${statLine(s)}</p></div>
+    ${statsOf(data(), s).n ? `<div class="chart kt-chart mini" data-s="${s}"></div>` : ''}
+  </a></section>`).join('')}</div>`;
+  for (const box of el.querySelectorAll('[data-s]')) scoreChart(box, byYear(box.dataset.s, false));
 }
 
 // ---------- 分析の表（黒一色） ----------
@@ -48,13 +78,14 @@ const table = (head, rows, numCols = []) => `<table class="kt-tbl">
 function analysis(subject) {
   const spec = KT_SUBJECTS[subject];
   const items = itemsOf(data(), subject);
-  if (!items.length) return '<p class="muted">まだ記録がありません。年度の表から回を選んで、間違えた問題を追加すると、ここに集計が出ます。</p>';
+  if (!items.length) return '<p class="muted">まだ記録がありません。解答を採点すると、間違えた問題がここに集まります。</p>';
   const exams = [...new Set(items.map(x => x.exam))].sort((a, b) => b.localeCompare(a, 'ja'));
   const byExam = exams.map(key => {
     const [, y, kind] = key.split('|');
     const m = data().exams[key] || {};
     const n = items.filter(x => x.exam === key).length;
-    return [`${y} ${kind}`, m.total ? `${n}/${m.total}` : String(n), m.score != null ? `${m.score}点` : ''];
+    const sc = scoreOf(m);
+    return [`${y} ${kind}`, m.total ? `${n}/${m.total}` : String(n), sc != null ? `${sc}点` : ''];
   });
   const blocks = [['回ごと', table(['回', '間違い', '得点'], byExam, [1, 2])]];
   for (const d of spec.dims) blocks.push([`${d.label}別`, table([d.label, '問'], countBy(items, d.k, d.opts), [1])]);
@@ -73,40 +104,46 @@ function analysis(subject) {
       }))}` : ''}`;
 }
 
+
 // ---------- 科目のページ ----------
+let trendMode = 'year';
+
 function subjectView(el, subject) {
   const fs = files();
   const items = itemsOf(data(), subject);
   const years = ktYears(subject, fs, data());
-  const color = KT_SUBJECTS[subject].color;
-  const count = years.flatMap(y => KINDS.map(k => ktKey(subject, y, k))).filter(k => hasQ(fs.get(k))).length;
-  const kpi = (v, label, unit) => `<div class="kpi"><b>${v}<small>${unit}</small></b><span>${label}</span></div>`;
   const cell = (y, kind) => {
     const key = ktKey(subject, y, kind);
-    const m = data().exams[key] || {};
-    const n = items.filter(x => x.exam === key).length;
-    const state = [hasQ(fs.get(key)) ? '問題あり' : '', m.score != null ? `${m.score}点` : '', n ? `間違い${n}` : ''].filter(Boolean).join('　');
-    return `<td><a href="${ktHref(subject, y, kind)}">${state || '—'}</a></td>`;
+    const e = data().exams[key];
+    const sc = scoreOf(e);
+    const n = liveTries(e).length;
+    const v = sc != null ? `<b>${sc}</b>${n > 1 ? `<small>${n}回目</small>` : ''}` : '<span class="kt-none">—</span>';
+    return `<td><a href="${ktHref(subject, y, kind)}" aria-label="${y}年${kind} ${sc != null ? sc + '点' : '未記録'}">${v}</a></td>`;
   };
-  el.innerHTML = `
-  <div class="subj" style="--sc:${color}">
-    <header class="subj-head">
-      <p class="sh-back"><a href="#/kt">← 共通テスト</a></p>
+  el.innerHTML = `<div class="kt-page">
+    <header class="kt-top">
+      <p><a href="#/kt">← 共通テスト</a></p>
       <h1>${subject}</h1>
-      <div class="kpis">${kpi(count, '入っている過去問', '回')}${kpi(new Set(items.map(x => x.exam)).size, '間違いを記録した回', '回')}${kpi(items.length, '間違えた問題', '問')}</div>
+      <p>${statLine(subject)}</p>
     </header>
     <section>
-      <div class="sec-head"><h2>年度</h2><p>押すとその回のページへ。2020年度までは大学入試センター試験です。</p></div>
+      <div class="kt-head"><h2>得点の推移</h2>
+        <div class="kt-switch" role="group" aria-label="並べ方">${[['year', '年度順'], ['time', '解いた順']].map(([v, t]) =>
+          `<button type="button" data-mode="${v}" aria-pressed="${trendMode === v}">${t}</button>`).join('')}</div>
+      </div>
+      ${trendMode === 'year' ? legend : '<p class="kt-legend"><span>●本試</span><span>○追試</span></p>'}
+      <div class="chart kt-chart" id="trend"></div>
+    </section>
+    <section>
+      <h2>得点一覧</h2>
+      <p class="muted">回を押すと、解答を入力できます。2020年度まではセンター試験です。</p>
       <table class="kt-tbl kt-years">
         <thead><tr><th>年度</th><th>本試</th><th>追試</th></tr></thead>
         <tbody>${years.map(y => `<tr><th scope="row">${y}</th>${KINDS.map(k => cell(y, k)).join('')}</tr>`).join('')}</tbody>
       </table>
     </section>
-    <section>
-      <div class="sec-head"><h2>間違いの分析</h2></div>
-      ${analysis(subject)}
-    </section>
-    <section class="fold"><details><summary>過去問PDFを追加する</summary>
+    <section><details><summary>間違いの分析（${items.length}問）</summary>${analysis(subject)}</details></section>
+    <section><details><summary>過去問PDFを追加する</summary>
       <form id="ktu" class="form">
         <label>PDF（複数可）<input type="file" name="file" multiple accept=".pdf" required></label>
         <p class="muted">ファイル名から年度（西暦）・本試/追試・問題/正解を読み取り、名前をそろえて保存します。本試/追試が書かれていなければ本試、問題/正解がなければ問題にします。</p>
@@ -114,8 +151,16 @@ function subjectView(el, subject) {
       </form>
     </details></section>
   </div>`;
+  const t = trendMode === 'year' ? byYear(subject, true) : byTime(subject);
+  const box = el.querySelector('#trend');
+  if (t.series.some(s => s.pts.some(Boolean))) scoreChart(box, t);
+  else box.outerHTML = `<p class="muted">${trendMode === 'time' && statsOf(data(), subject).n ? '日付のある記録がまだありません。' : 'まだ得点がありません。下の表から回を選んで採点すると、ここにグラフが出ます。'}</p>`;
   const f = el.querySelector('#ktu');
   f.onsubmit = e => { e.preventDefault(); upload(f, subject, {}); };
+  el.onclick = e => {
+    const b = e.target.closest('[data-mode]');
+    if (b && b.dataset.mode !== trendMode) { trendMode = b.dataset.mode; S.rerender(true); }
+  };
 }
 
 // fixed：年度・区分・種類が画面で決まっているときの指定
@@ -149,6 +194,64 @@ async function upload(form, subject, fixed) {
   }
 }
 
+// ---------- 解答欄の下書き（端末に残すので、PDFを開いて戻っても消えない） ----------
+const DRAFT = 'kk-kt-draft';
+let memDrafts = {};
+function drafts() {
+  try { return JSON.parse(localStorage.getItem(DRAFT)) || {}; } catch { return memDrafts; }
+}
+function setDraft(key, d) {
+  const all = drafts();
+  if (d) all[key] = d; else delete all[key];
+  memDrafts = all;
+  try { localStorage.setItem(DRAFT, JSON.stringify(all)); } catch { /* 保存できない環境 */ }
+}
+
+const CHOICES = [...'1234567890'];
+
+function sheetHtml(k, draft, hasTries) {
+  const nums = numbersOf(k);
+  const row = (q, any) => `<div class="ms-row" data-q="${q}"><span class="ms-q">${q}${any ? '<small>順不同</small>' : ''}</span><span class="ms-c">${
+    CHOICES.map(c => `<button type="button" data-c="${c}" aria-pressed="${draft.a[q] === c}" aria-label="解答番号${q}に${c}">${c}</button>`).join('')}</span></div>`;
+  return `<section id="sheet">
+    <h2>${draft.edit ? '入力を直す' : '解答を入力'}</h2>
+    <p class="muted">選んだ番号を押します。もう一度押すと取り消せます。</p>
+    ${k.parts.map((p, i) => `<h3>第${i + 1}問<small>　${p.points}点</small></h3>${p.units.map(u => u.q.map(q => row(q, u.any)).join('')).join('')}`).join('')}
+    <div class="ms-bar">
+      <span id="ms-count">${nums.filter(q => draft.a[q]).length} / ${nums.length}</span>
+      <span class="ms-acts">${hasTries ? '<button type="button" class="btn" data-act="cancel">やめる</button>' : ''}
+      <button type="button" class="btn primary" data-act="grade">採点する</button></span>
+    </div>
+  </section>`;
+}
+
+function resultHtml(k, tries) {
+  const last = tries[tries.length - 1];
+  const g = grade(k, last.answers);
+  const right = g.rows.filter(r => r.ok).length;
+  const num = v => (Number.isInteger(v) ? v : v.toFixed(1));
+  const body = g.parts.map((p, i) => `<tr class="ms-part"><th colspan="5">第${i + 1}問　${num(p.got)} / ${p.points}点</th></tr>` +
+    p.units.map(u => u.rows.map((r, j) => `<tr${r.ok ? '' : ' class="ng"'}>
+      <td>${r.q}</td><td>${esc(circled(r.mine) || '—')}</td><td>${esc(circled(r.correct))}${u.any ? '<small>順不同</small>' : ''}</td><td>${r.ok ? '○' : '×'}</td>
+      ${j === 0 ? `<td class="n" rowspan="${u.rows.length}">${num(u.got)}<small>/${u.p}</small></td>` : ''}</tr>`).join('')).join('')).join('');
+  return `<section id="result">
+    <h2>結果</h2>
+    <p class="kt-score"><b>${num(g.score)}</b> / ${g.full}点</p>
+    <p>正解 ${right} / ${g.rows.length}問　${md(last.date)}に解答</p>
+    <table class="kt-tbl ms-res">
+      <thead><tr><th>番号</th><th>自分</th><th>正解</th><th>判定</th><th class="n">点</th></tr></thead>
+      <tbody>${body}</tbody>
+    </table>
+    <div class="row ms-after">
+      <button type="button" class="btn" data-act="fix">入力を直す</button>
+      <button type="button" class="btn primary" data-act="again">もう一度解く</button>
+    </div>
+    <h3>これまでの採点</h3>
+    <table class="kt-tbl"><tbody>${tries.map((t, i) => `<tr><td>${i + 1}回目</td><td>${md(t.date)}</td><td class="n">${num(t.score)}点</td>
+      <td class="n"><button type="button" class="btn sm" data-deltry="${t.id}">消す</button></td></tr>`).join('')}</tbody></table>
+  </section>`;
+}
+
 // ---------- 1回分のページ ----------
 function examView(el, subject, year, kind) {
   const spec = KT_SUBJECTS[subject];
@@ -160,73 +263,134 @@ function examView(el, subject, year, kind) {
   const years = ktYears(subject, fs, data());
   const i = years.indexOf(year);
   const newer = years[i - 1], older = years[i + 1];
-  const parts = partRows(meta.parts, items);
+  const k = S.keys?.[key];
+  const tries = liveTries(meta);
+  const draft = k ? drafts()[key] || (tries.length ? null : { a: {}, edit: null }) : null;
+  const parts = partRows(meta.parts, items, meta.first || (k ? numbersOf(k)[0] : 1));
   const tags = x => spec.dims.map(d => x[d.k]).filter(Boolean).join('／') + (x.topic ? `　${x.topic}` : '') + (x.wrongField ? `（選んだ誤答は${x.wrongField}）` : '');
 
-  el.innerHTML = `<div class="exam-wrap" style="--sc:${spec.color}">
-  <header class="exam-head">
-    <p class="crumb"><a href="${ktHref(subject)}">共通テスト ${subject}</a></p>
-    <h1>${year}<small>年 ${kind}</small></h1>
-    <p class="pager">${newer ? `<a href="${ktHref(subject, newer, kind)}">← ${newer}年</a>` : '<span></span>'}
+  const scoreForm = `<form id="sc" class="form"><div class="row">
+      <label>得点<input type="number" inputmode="numeric" name="score" min="0" max="${KT_FULL[subject]}" value="${esc(scoreOf(meta) ?? '')}"></label>
+      <label>解答数（問題の数）<input type="number" inputmode="numeric" name="total" min="0" max="60" value="${esc(meta.total ?? '')}"></label>
+    </div></form>`;
+
+  el.innerHTML = `<div class="kt-page">
+  <header class="kt-top">
+    <p><a href="${ktHref(subject)}">← ${subject}</a></p>
+    <h1>${year}年 ${kind}</h1>
+    <p class="kt-pager">${newer ? `<a href="${ktHref(subject, newer, kind)}">← ${newer}年</a>` : '<span></span>'}
       ${older ? `<a href="${ktHref(subject, older, kind)}">${older}年 →</a>` : ''}</p>
   </header>
 
   <section>
     <h2>問題と正解</h2>
-    ${list.length ? `<ul class="files">${list.map(f => `<li><span class="t">${f.role}<small>${esc(baseName(f.path))}・${kb(f.size)}</small></span>
+    ${list.length ? `<ul class="files">${list.map(f => `<li><span class="t">${f.role}<small>${kb(f.size)}</small></span>
       <span class="acts"><a class="btn" href="${href('file', f.path)}">開く</a><button class="btn" data-dl="${esc(f.path)}">保存</button></span></li>`).join('')}</ul>`
       : '<p class="muted">この回のPDFはまだありません。</p>'}
-    ${ROLES.every(r => list.some(f => f.role === r)) ? '' : `<form id="ktu" class="form upload">
+    ${ROLES.every(r => list.some(f => f.role === r)) ? '' : `<details><summary>PDFを追加する</summary><form id="ktu" class="form upload">
       <div class="row">
         <label>種類<select name="role">${ROLES.map(r => `<option${list.some(f => f.role === r) ? '' : ' data-miss'}>${r}</option>`).join('')}</select></label>
         <label>PDF<input type="file" name="file" accept=".pdf" required></label>
       </div>
       <button class="btn">GitHubにアップロード</button>
-    </form>`}
+    </form></details>`}
   </section>
 
-  <section>
+  ${k ? (draft ? sheetHtml(k, draft, tries.length > 0) : resultHtml(k, tries)) : `<section>
     <h2>得点</h2>
-    <form id="sc" class="form"><div class="row">
-      <label>得点<input type="number" inputmode="numeric" name="score" min="0" max="100" value="${esc(meta.score ?? '')}"></label>
-      <label>解答数（問題の数）<input type="number" inputmode="numeric" name="total" min="0" max="60" value="${esc(meta.total ?? '')}"></label>
-    </div></form>
-  </section>
+    <p class="muted">${S.keys ? 'この回は正解表がないので、得点は手で入れます。' : '正解表を読み込んでいます。読み込めないときは、通信を確認してください。'}</p>
+    ${scoreForm}
+  </section>`}
 
   <section>
-    <div class="toolbar"><h2>間違えた問題（${items.length}）</h2><button type="button" class="btn primary" data-act="add">追加</button></div>
+    <div class="toolbar"><h2>間違えた問題（${items.length}）</h2><button type="button" class="btn" data-act="add">追加</button></div>
     ${items.length ? `<table class="kt-tbl">
       <thead><tr><th>${spec.qLabel}</th><th>自分→正解</th><th>分類・原因</th><th></th></tr></thead>
       <tbody>${items.map(x => `<tr>
         <td>${x.q}</td>
         <td class="nw">${esc(x.mine || '—')}→${esc(x.correct || '—')}</td>
-        <td>${esc(tags(x))}${x.cause ? `<br>${esc(x.cause)}` : ''}${x.note ? `<br>${esc(x.note)}` : ''}</td>
+        <td>${esc(tags(x)) || '<span class="kt-none">未分類</span>'}${x.cause ? `<br>${esc(x.cause)}` : ''}${x.note ? `<br>${esc(x.note)}` : ''}</td>
         <td class="n"><button type="button" class="btn sm" data-edit="${x.q}">編集</button></td>
-      </tr>`).join('')}</tbody></table>` : '<p class="muted">まだ記録がありません。</p>'}
+      </tr>`).join('')}</tbody></table>
+      <p class="muted">「編集」で分野と原因を入れると、間違いの分析に出ます。</p>` : '<p class="muted">まだ記録がありません。</p>'}
     ${parts.length && items.length ? `<p class="kt-parts">大問別（間違い/問題数）：${parts.map(p => `${p.name} ${p.miss}/${p.size}`).join('、')}</p>` : ''}
-  </section></div>`;
+  </section>
+
+  ${k && !tries.length ? `<section><details><summary>採点せずに得点だけ記録する</summary>${scoreForm}</details></section>` : ''}
+  </div>`;
 
   const miss = el.querySelector('#ktu option[data-miss]');
   if (miss) miss.selected = true;
   const up = el.querySelector('#ktu');
   if (up) up.onsubmit = e => { e.preventDefault(); upload(up, subject, { year, kind }); };
 
-  el.querySelector('#sc').onsubmit = e => e.preventDefault();
-  el.querySelector('#sc').onchange = e => {
-    const fd = new FormData(e.currentTarget);
-    const num = n => (fd.get(n) === '' ? null : +fd.get(n));
-    S.kt.mutate(d => { d.exams[key] = { ...d.exams[key], score: num('score'), total: num('total'), updatedAt: Date.now() }; });
-    toast('保存しました');
+  const sc = el.querySelector('#sc');
+  if (sc) {
+    sc.onsubmit = e => e.preventDefault();
+    sc.onchange = () => {
+      const fd = new FormData(sc);
+      const num = n => (fd.get(n) === '' ? null : +fd.get(n));
+      const score = num('score');
+      if (score != null && (score < 0 || score > KT_FULL[subject])) return toast(`得点は0〜${KT_FULL[subject]}で入れてください`);
+      S.kt.mutate(d => {
+        const old = d.exams[key] || {};
+        const next = { ...old, score, total: num('total'), updatedAt: Date.now() };
+        if (old.tries) next.manual = score; // 採点を消したあとに手で入れた点
+        if (score !== scoreOf(old)) next.date = today();
+        d.exams[key] = next;
+      });
+      toast('保存しました');
+    };
+  }
+
+  const redraw = target => {
+    S.rerender(true);
+    document.querySelector(target)?.scrollIntoView();
   };
 
   el.onclick = async e => {
     const t = e.target.closest('button');
     if (!t) return;
+    if (t.dataset.c) {
+      const row = t.closest('.ms-row');
+      const q = row.dataset.q;
+      const d = drafts()[key] || draft;
+      if (d.a[q] === t.dataset.c) delete d.a[q]; else d.a[q] = t.dataset.c;
+      for (const b of row.querySelectorAll('button')) b.setAttribute('aria-pressed', String(d.a[q] === b.dataset.c));
+      setDraft(key, d);
+      draft.a = d.a;
+      el.querySelector('#ms-count').textContent = `${numbersOf(k).filter(n => d.a[n]).length} / ${numbersOf(k).length}`;
+      return;
+    }
     if (t.dataset.dl) {
       try { toast('ダウンロード中…'); saveBytes(await getBytes(t.dataset.dl), baseName(t.dataset.dl), 'application/pdf'); }
       catch (err) { toast('取得できません：' + err.message); }
+      return;
     }
-    if (t.dataset.act === 'add') return itemDialog(subject, key, null);
+    const act = t.dataset.act;
+    if (act === 'grade') {
+      const d = drafts()[key] || draft;
+      const nums = numbersOf(k);
+      const blank = nums.filter(n => !d.a[n]);
+      if (blank.length === nums.length) return toast('解答を入力してください');
+      if (blank.length && !(await confirmBox(`未入力が${blank.length}問あります（番号 ${blank.join('、')}）。\n不正解として採点しますか？`, '採点する'))) return;
+      const old = liveTries(data().exams[key]).find(x => x.id === d.edit);
+      const rec = { id: old?.id || uid(), date: old?.date || today(), answers: { ...d.a } };
+      S.kt.mutate(dt => applyTry(dt, key, k, rec));
+      setDraft(key, null);
+      return redraw('#result');
+    }
+    if (act === 'cancel') { setDraft(key, null); return redraw('#result'); }
+    if (act === 'fix') { const last = tries[tries.length - 1]; setDraft(key, { a: { ...last.answers }, edit: last.id }); return redraw('#sheet'); }
+    if (act === 'again') { setDraft(key, { a: {}, edit: null }); return redraw('#sheet'); }
+    if (t.dataset.deltry) {
+      const n = tries.findIndex(x => x.id === t.dataset.deltry);
+      if (!(await confirmBox(`${n + 1}回目の採点（${tries[n].score}点）を消しますか？\nこの採点で自動で入った「間違えた問題」も消えます。`, '消す'))) return;
+      S.kt.mutate(dt => removeTry(dt, key, k, t.dataset.deltry));
+      setDraft(key, null);
+      return S.rerender(true);
+    }
+    if (act === 'add') return itemDialog(subject, key, null);
     if (t.dataset.edit) return itemDialog(subject, key, items.find(x => x.q === +t.dataset.edit));
   };
 }
@@ -273,7 +437,8 @@ async function itemDialog(subject, key, item) {
   if (id !== oldId && cur && !cur.deleted && !(await confirmBox(`${spec.qLabel}${q} はもう記録があります。上書きしますか？`, '上書き'))) return;
   S.kt.mutate(d => {
     if (item && oldId !== id) remove(d);
-    d.items[id] = { ...v, exam: key, q, mine: circled(v.mine), correct: circled(v.correct), updatedAt: Date.now() };
+    // 自動採点で入った記録は、どの採点のものか（tryId）を残す
+    d.items[id] = { ...(item && oldId === id ? item : {}), ...v, exam: key, q, mine: circled(v.mine), correct: circled(v.correct), updatedAt: Date.now() };
   });
   S.rerender(true);
   if (res.go === 'next') return itemDialog(subject, key, null);

@@ -1,5 +1,5 @@
 // 起動とページ切り替え
-import { S, loadCfg, connect, refresh, loadFields, loadAnalysis, saveAll, unsaved } from './core.js';
+import { S, loadCfg, connect, refresh, loadFields, loadAnalysis, loadKeys, saveAll, unsaved } from './core.js';
 import { $, $$, toast } from './ui.js';
 import { disposeCharts } from './charts.js';
 import { setupView, homeView, englishView } from './views-home.js';
@@ -126,7 +126,7 @@ if (S.cfg.token) {
   connect();
   render();
   // 通信を待たずに、手元に保存してある分野・分析で画面を整える
-  Promise.all([loadFields(), loadAnalysis()]).then(() => S.rerender()).catch(() => {});
+  Promise.all([loadFields(), loadAnalysis(), loadKeys()]).then(() => S.rerender()).catch(() => {});
   refresh().catch(e => {
     if (e.status === 401) { S.authError = true; location.hash = '#/setup'; return; }
     toast('GitHubから読み込めません：' + e.message, 5000);

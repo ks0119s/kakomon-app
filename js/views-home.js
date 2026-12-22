@@ -7,7 +7,7 @@ import { esc, today, md } from './ui.js';
 import { claudeMd } from './claudemd.js';
 import { subjHref } from './routes.js';
 import { examsOf, univsWith, subjStats, recommend } from './stats.js';
-import { KT_SUBJECTS, itemsOf } from './kyotsu.js';
+import { KT_SUBJECTS, statsOf } from './kyotsu.js';
 
 // ---------- 初期設定 ----------
 export function setupView(el) {
@@ -99,7 +99,7 @@ function subjectCard(univ, subject, big, opts = {}) {
 function ktPick() {
   return `<a class="scard big" href="#/kt" style="--sc:var(--kt)">
     <span class="scard-name">共通テスト</span>
-    <span class="scard-kpis">${Object.keys(KT_SUBJECTS).map(s => `<span>${s}　間違い <b>${itemsOf(S.kt.data, s).length}</b></span>`).join('')}</span>
+    <span class="scard-kpis">${Object.keys(KT_SUBJECTS).map(s => `<span>${s}　平均 <b>${statsOf(S.kt.data, s).avg ?? '—'}</b></span>`).join('')}</span>
   </a>`;
 }
 

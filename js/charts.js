@@ -89,3 +89,52 @@ export function stackBars(box, rows) {
     </div>`;
   }).join('');
 }
+
+// 共通テストの得点の推移（黒一色）。labels: 横軸、series: [{ dash, pts: [null | { y, hollow, tip, href }] }]
+export function scoreChart(box, { labels, series, max, links = true }) {
+  const svgNS = 'http://www.w3.org/2000/svg';
+  const draw = () => {
+    const W = box.clientWidth, H = box.clientHeight;
+    if (!W || !H) return;
+    const m = { l: 30, r: 10, t: 16, b: 26 };
+    const iw = W - m.l - m.r, ih = H - m.t - m.b;
+    const step = iw / Math.max(1, labels.length);
+    const x = i => m.l + step * (i + 0.5);
+    const y = v => m.t + ((max - v) * ih) / max;
+    let g = '';
+    for (const v of max === 50 ? [0, 10, 20, 30, 40, 50] : [0, 25, 50, 75, 100]) {
+      g += `<line x1="${m.l}" x2="${W - m.r}" y1="${y(v)}" y2="${y(v)}" stroke="var(--grid)"/>`;
+      if (H > 160 || v === 0 || v === max) g += `<text x="${m.l - 6}" y="${y(v) + 4}" text-anchor="end" class="ax">${v}</text>`;
+    }
+    const every = Math.max(1, Math.ceil(labels.length / Math.max(1, Math.floor(iw / 36))));
+    labels.forEach((l, i) => {
+      const short = step < 36 && /^20\d\d$/.test(l) ? "'" + l.slice(2) : l;
+      if (i % every === 0) g += `<text x="${x(i)}" y="${H - 7}" text-anchor="middle" class="ax">${esc(short)}</text>`;
+    });
+    for (const s of series) {
+      const on = s.pts.map((p, i) => (p ? `${x(i).toFixed(1)},${y(p.y).toFixed(1)}` : '')).filter(Boolean);
+      if (on.length > 1) g += `<polyline points="${on.join(' ')}" fill="none" stroke="var(--ink)" stroke-width="1.6"${s.dash ? ' stroke-dasharray="4 4"' : ''}/>`;
+    }
+    const showVal = step >= 17;
+    series.forEach((s, k) => s.pts.forEach((p, i) => {
+      if (!p) return;
+      const cx = x(i), cy = y(p.y);
+      const other = series.find((o, j) => j !== k && o.pts[i])?.pts[i];
+      // 2本が重なる年は、高い方の数字を上、低い方を下に出す
+      const below = other && (p.y < other.y || (p.y === other.y && k > 0));
+      if (other && p.y === other.y && k > 0 && p.hollow) g += `<circle cx="${cx}" cy="${cy}" r="6.5" fill="none" stroke="var(--ink)" stroke-width="1.4"/>`;
+      else g += `<circle cx="${cx}" cy="${cy}" r="4" fill="${p.hollow ? 'var(--surface)' : 'var(--ink)'}" stroke="var(--ink)" stroke-width="1.6"/>`;
+      if (showVal) g += `<text x="${cx}" y="${below ? cy + 15 : cy - 8}" text-anchor="middle" class="val">${p.y}</text>`;
+      const hit = `<circle cx="${cx}" cy="${cy}" r="12" fill="transparent"><title>${esc(p.tip)}</title></circle>`;
+      g += links && p.href ? `<a href="${esc(p.href)}" aria-label="${esc(p.tip)}">${hit}</a>` : hit;
+    }));
+    let svg = box.querySelector('svg');
+    if (!svg) { svg = document.createElementNS(svgNS, 'svg'); box.appendChild(svg); }
+    svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+    svg.setAttribute('width', W); svg.setAttribute('height', H);
+    svg.innerHTML = g;
+  };
+  const ro = new ResizeObserver(draw);
+  ro.observe(box);
+  observers.push(ro);
+}

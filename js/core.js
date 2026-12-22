@@ -2,10 +2,10 @@
 import { GitHub, b64FromBytes } from './gh.js';
 import { Store, STORE_KEYS } from './store.js';
 import { buildCatalog, normalizeField } from './catalog.js';
-import { KT_SPEC } from './kyotsu.js';
+import { KT_SPEC, KEY_PATH } from './kyotsu.js';
 import { $ } from './ui.js';
 
-export const S = { cfg: {}, gh: null, store: null, kt: null, files: [], cat: null, fields: {}, analysis: { byQ: new Map(), byUid: new Map(), all: [], names: {}, groups: [], ver: 0 }, rerender: () => {} };
+export const S = { cfg: {}, gh: null, store: null, kt: null, keys: null, files: [], cat: null, fields: {}, analysis: { byQ: new Map(), byUid: new Map(), all: [], names: {}, groups: [], ver: 0 }, rerender: () => {} };
 const FIELDS_PATH = 'kakomon-data/fields.json';
 
 const CFG = 'kk-cfg';
@@ -60,7 +60,7 @@ export async function refresh() {
     const [files] = await Promise.all([S.gh.tree(), S.store.pull(), S.kt.pull().catch(e => S.kt.setState('error', e))]);
     S.files = files;
     rebuild();
-    await Promise.all([loadFields(), loadAnalysis()]);
+    await Promise.all([loadFields(), loadAnalysis(), loadKeys()]);
     S.rerender();
     syncState();
   } catch (e) {
@@ -68,6 +68,13 @@ export async function refresh() {
     if (e.status === 401 && !S.authError) { S.authError = true; location.hash = '#/setup'; }
     throw e;
   }
+}
+
+// 共通テストの正解表。読めないときは null のまま（画面はその旨を出す）
+export async function loadKeys() {
+  const f = fileAt(KEY_PATH);
+  if (!f) { S.keys = S.files.length ? {} : null; return; }
+  try { S.keys = JSON.parse(await getText(f)).keys || {}; } catch { S.keys = null; }
 }
 
 // Claude が分類した出題分野（kakomon-data/fields.json）。{ "大学|科目|年度": ["整数", …] }

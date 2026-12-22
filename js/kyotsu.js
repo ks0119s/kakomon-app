@@ -1,10 +1,13 @@
 // 共通テスト：科目の決まり・ファイル名の読み方・間違いの記録・集計。画面は作らない
 // 過去問PDF：共通テスト/<科目>/共通テスト<年度>_<科目>_<本試|追試>_<問題|正解>.pdf
-// 記録：kakomon-data/kyotsu.json  { exams: { "科目|年度|区分": {score,total,parts} }, items: { "科目|年度|区分|番号": {...} } }
+// 記録：kakomon-data/kyotsu.json  { exams: { "科目|年度|区分": {score,total,parts,first,tries} }, items: { "科目|年度|区分|番号": {...} } }
+// 正解表：kakomon-data/kyotsu-keys.json（これがある回は、解答を入れると自動で採点する）
 
 export const KT_DIR = '共通テスト';
 export const KINDS = ['本試', '追試'];
 export const ROLES = ['問題', '正解'];
+export const KEY_PATH = 'kakomon-data/kyotsu-keys.json';
+export const KT_FULL = { 世界史: 100, 生物基礎: 50, 化学基礎: 50 }; // 満点
 const FIRST_YEAR = 2015, LAST_YEAR = 2026; // ファイルがなくても表に出す年度
 
 const SCIENCE_CAUSES = ['知識の取り違え', '条件の読み落とし', '計算ミス', '資料の読み違い'];
@@ -65,14 +68,34 @@ export function ktFiles(files) {
 // ---------- 記録 ----------
 const empty = () => ({ version: 1, exams: {}, items: {} });
 
+// 生きている採点（古い順。id は作った時刻の順に並ぶ）
+export const liveTries = e => (e?.tries || []).filter(t => !t.deleted).sort((a, b) => a.id.localeCompare(b.id));
+// その回の得点：採点があれば最後の採点、なければ手で入れた点
+export function scoreOf(e) {
+  const t = liveTries(e);
+  if (t.length) return t[t.length - 1].score;
+  return (e?.tries ? e.manual : e?.score) ?? null;
+}
+
+const newer = (x, y) => (!x ? y : !y ? x : (y.updatedAt || 0) >= (x.updatedAt || 0) ? y : x);
+
+function mergeExam(x, y) {
+  if (!x || !y) return x || y;
+  const last = newer(x, y);
+  const out = { ...(last === x ? y : x), ...last };
+  if (x.tries || y.tries) {
+    const byId = new Map();
+    for (const t of [...(x.tries || []), ...(y.tries || [])]) byId.set(t.id, newer(byId.get(t.id), t));
+    out.tries = [...byId.values()];
+    out.score = scoreOf(out);
+  }
+  return out;
+}
+
 function merge(a, b) {
   const out = empty();
-  for (const part of ['exams', 'items']) {
-    for (const k of new Set([...Object.keys(a[part]), ...Object.keys(b[part])])) {
-      const x = a[part][k], y = b[part][k];
-      out[part][k] = !x ? y : !y ? x : (y.updatedAt || 0) >= (x.updatedAt || 0) ? y : x;
-    }
-  }
+  for (const k of new Set([...Object.keys(a.exams), ...Object.keys(b.exams)])) out.exams[k] = mergeExam(a.exams[k], b.exams[k]);
+  for (const k of new Set([...Object.keys(a.items), ...Object.keys(b.items)])) out.items[k] = newer(a.items[k], b.items[k]);
   return out;
 }
 
@@ -115,9 +138,9 @@ export function countBy(items, k, opts = []) {
   return [...n];
 }
 
-// 大問ごとの「間違い/問題数」。parts は各大問の問題数（番号は通し）
-export function partRows(parts, items) {
-  let start = 0;
+// 大問ごとの「間違い/問題数」。parts は各大問の問題数（番号は通し。first は最初の番号）
+export function partRows(parts, items, first = 1) {
+  let start = first - 1;
   return (parts || []).map((size, i) => {
     const from = start + 1, to = (start += size);
     return { name: `第${i + 1}問`, miss: items.filter(x => x.q >= from && x.q <= to).length, size };
@@ -127,5 +150,98 @@ export function partRows(parts, items) {
 // 選択肢の番号は ①②… でそろえる
 export function circled(v) {
   const s = String(v ?? '').normalize('NFKC').trim();
-  return s.replace(/\d+/g, d => (+d >= 1 && +d <= 20 ? String.fromCharCode(0x245f + +d) : d));
+  return s.replace(/\d+/g, d => (d === '0' ? '⓪' : +d >= 1 && +d <= 20 ? String.fromCharCode(0x245f + +d) : d));
+}
+
+// ---------- 自動採点 ----------
+export const numbersOf = key => key.parts.flatMap(p => p.units.flatMap(u => u.q));
+
+// 正解表の1回分と、解答 {番号: '3'} から採点する。
+// unit：q(解答番号) a(正解) p(配点) any(順不同) each(1つずつ点) partial{正解の数: 点} alt{誤答: 点}
+function gradeUnit(u, answers) {
+  const mine = u.q.map(n => String(answers[n] ?? ''));
+  let ok, correct;
+  if (u.any) {
+    const rest = [...u.a];
+    ok = mine.map(m => { const i = rest.indexOf(m); if (i < 0) return false; rest.splice(i, 1); return true; });
+    correct = mine.map((m, i) => (ok[i] ? m : rest.join('・')));
+  } else {
+    ok = mine.map((m, i) => m === u.a[i]);
+    correct = u.a;
+  }
+  const hit = ok.filter(Boolean).length;
+  let got = 0;
+  if (hit === u.q.length) got = u.p;
+  else if (u.each) got = (u.p / u.q.length) * hit;
+  else if (u.partial) got = u.partial[hit] || 0;
+  else if (u.alt) got = u.alt[mine[0]] || 0;
+  return { got, p: u.p, any: !!u.any, rows: u.q.map((q, i) => ({ q, mine: mine[i], correct: correct[i], ok: ok[i] })) };
+}
+
+export function grade(key, answers) {
+  const parts = key.parts.map(part => {
+    const units = part.units.map(u => gradeUnit(u, answers));
+    return { points: part.points, got: units.reduce((s, u) => s + u.got, 0), units };
+  });
+  return { score: parts.reduce((s, p) => s + p.got, 0), full: key.full, parts, rows: parts.flatMap(p => p.units.flatMap(u => u.rows)) };
+}
+
+// 採点を記録する（同じ id なら入力の直し）。間違えた番号は「間違えた問題」にも入れる
+export function applyTry(data, examKey, key, t, now = Date.now()) {
+  const old = data.exams[examKey] || {};
+  const tries = [...(old.tries || [])];
+  const i = tries.findIndex(x => x.id === t.id);
+  const prev = i >= 0 ? tries[i].answers : null;
+  const g = grade(key, t.answers);
+  const rec = { ...t, score: g.score, full: g.full, updatedAt: now };
+  if (i >= 0) tries[i] = rec; else tries.push(rec);
+  const nums = numbersOf(key);
+  const e = { ...old, tries, total: nums.length, first: nums[0], parts: key.parts.map(p => p.units.reduce((s, u) => s + u.q.length, 0)), updatedAt: now };
+  if (!old.tries && old.score != null) e.manual = old.score;
+  e.score = scoreOf(e);
+  data.exams[examKey] = e;
+
+  for (const r of g.rows.filter(x => !x.ok)) {
+    const id = `${examKey}|${r.q}`;
+    const cur = data.items[id];
+    const mine = circled(r.mine), correct = circled(r.correct);
+    if (cur?.deleted && prev && String(prev[r.q] ?? '') === r.mine) continue; // 直す前に消した記録は戻さない
+    if (!cur || cur.deleted) data.items[id] = { exam: examKey, q: r.q, mine, correct, cause: '', note: '', tryId: t.id, updatedAt: now };
+    else if (cur.tryId === t.id) data.items[id] = { ...cur, mine, correct, updatedAt: now };
+    else if (!cur.mine && mine) data.items[id] = { ...cur, mine, correct: cur.correct || correct, updatedAt: now };
+  }
+  settle(data, examKey, key, now);
+  return g;
+}
+
+export function removeTry(data, examKey, key, id, now = Date.now()) {
+  const e = data.exams[examKey];
+  if (!e?.tries) return;
+  const tries = e.tries.map(t => (t.id === id ? { ...t, deleted: true, updatedAt: now } : t));
+  const next = { ...e, tries, updatedAt: now };
+  next.score = scoreOf(next);
+  data.exams[examKey] = next;
+  settle(data, examKey, key, now);
+}
+
+// 採点から自動で入れた記録は、その番号を間違えた採点がなくなったら消す
+function settle(data, examKey, key, now) {
+  const tries = liveTries(data.exams[examKey]);
+  const wrong = new Map(tries.map(t => [t.id, new Set(grade(key, t.answers).rows.filter(r => !r.ok).map(r => r.q))]));
+  for (const [id, it] of Object.entries(data.items)) {
+    if (it.deleted || it.exam !== examKey || !it.tryId || wrong.get(it.tryId)?.has(it.q)) continue;
+    const other = tries.find(t => wrong.get(t.id).has(it.q));
+    data.items[id] = other ? { ...it, tryId: other.id, updatedAt: now } : { exam: examKey, q: it.q, deleted: true, updatedAt: now };
+  }
+}
+
+// 得点のある回（年度順の一覧・グラフ・平均のもと）
+export const scoredExams = (data, subject) => Object.entries(data.exams)
+  .filter(([k]) => k.startsWith(subject + '|'))
+  .map(([key, e]) => { const [, year, kind] = key.split('|'); return { key, year: +year, kind, score: scoreOf(e), e }; })
+  .filter(x => x.score != null);
+
+export function statsOf(data, subject) {
+  const s = scoredExams(data, subject).map(x => x.score);
+  return { n: s.length, avg: s.length ? Math.round((s.reduce((a, b) => a + b, 0) / s.length) * 10) / 10 : null, best: s.length ? Math.max(...s) : null };
 }

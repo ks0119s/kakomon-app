@@ -5,7 +5,7 @@ import { KT_SPEC } from './kyotsu.js';
 
 export const DATA_PATH = 'kakomon-data/records.json';
 const LS = { data: 'kk-data', sha: 'kk-data-sha', dirty: 'kk-dirty' };
-export const STORE_KEYS = [...Object.values(LS), ...Object.values(KT_SPEC.ls)];
+export const STORE_KEYS = [...Object.values(LS), ...Object.values(KT_SPEC.ls), 'kk-kt-draft'];
 
 const emptyData = () => ({ version: 1, exams: {}, mocks: [], subjects: {} });
 const emptyRec = () => ({ attempts: [], qs: {}, notes: '', redo: false, nextDate: '', tags: [], updatedAt: 0 });

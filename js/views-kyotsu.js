@@ -378,7 +378,7 @@ function examView(el, subject, year, kind) {
       <thead><tr><th>${spec.qLabel}</th><th>自分→正解</th><th>分類・原因</th><th></th></tr></thead>
       <tbody>${items.map(x => `<tr>
         <td>${x.q}</td>
-        <td class="nw">${esc(x.mine || '—')}→${esc(x.correct || '—')}</td>
+        <td${(x.correct || '').length > 4 ? '' : ' class="nw"'}>${esc(x.mine || '—')}→${esc(x.correct || '—')}</td>
         <td>${esc(tags(x)) || '<span class="kt-none">未分類</span>'}${x.cause ? `<br>${esc(x.cause)}${x.causeGuess ? '（推定）' : ''}` : ''}${x.note ? `<br>${esc(x.note)}` : ''}</td>
         <td class="n"><button type="button" class="btn sm" data-edit="${x.q}">編集</button></td>
       </tr>`).join('')}</tbody></table>

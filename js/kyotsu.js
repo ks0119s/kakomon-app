@@ -158,6 +158,7 @@ export const numbersOf = key => key.parts.flatMap(p => p.units.flatMap(u => u.q)
 
 // 正解表の1回分と、解答 {番号: '3'} から採点する。
 // unit：q(解答番号) a(正解) p(配点) any(順不同) each(1つずつ点) partial{正解の数: 点} alt{誤答: 点}
+//       or(a のどれでも正解) dep{q: 前の番号, map: {前の解答: この番号の正解}}
 function gradeUnit(u, answers) {
   const mine = u.q.map(n => String(answers[n] ?? ''));
   let ok, correct;
@@ -165,6 +166,14 @@ function gradeUnit(u, answers) {
     const rest = [...u.a];
     ok = mine.map(m => { const i = rest.indexOf(m); if (i < 0) return false; rest.splice(i, 1); return true; });
     correct = mine.map((m, i) => (ok[i] ? m : rest.join('・')));
+  } else if (u.or) {
+    ok = mine.map(m => u.a.includes(m));
+    correct = mine.map((m, i) => (ok[i] ? m : u.a.join('又は')));
+  } else if (u.dep) {
+    // 前の番号で何を選んだかで正解が決まる。前が正解でなければ、この番号は点にならない
+    const want = u.dep.map[String(answers[u.dep.q] ?? '')];
+    ok = mine.map(m => !!want && m === want);
+    correct = [want || Object.entries(u.dep.map).map(([before, c]) => `前が${before}なら${c}`).join('、')];
   } else {
     ok = mine.map((m, i) => m === u.a[i]);
     correct = u.a;

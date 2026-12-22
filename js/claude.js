@@ -168,6 +168,54 @@ export const ktTitle = key => { const [subject, year, kind] = key.split('|'); re
 const EXTRA = '追加で解説してほしい番号';
 export const ktPrompt = (repo, key) => `${claudePrompt(repo)}\n${EXTRA}（${ktTitle(key).replace('共通テスト ', '')}）：`;
 
+// 解説の型（科目ごと）。依頼の「書き方」と API への指示に入る
+const KT_EXPLAIN = {
+  世界史: {
+    solve: 'どの語句、時代、地域に注目すれば解けるか',
+    choices: 'それぞれの正誤と理由（誤文は、どこが誤りで、正しくは何かを示す）',
+    system: ['タテの流れ：前後の出来事と因果関係', 'ヨコのつながり：同じ時期の他地域の出来事',
+      '混同しやすい人物、王朝、条約、制度の比較（表にする）', '重要な年代と、地理的な位置関係'],
+    range: 'どの時代・地域・テーマの問題か',
+  },
+  生物基礎: {
+    solve: 'どの語句、現象、図表、実験条件に注目すれば解けるか（図表や計算がある問題は、読み取り方と途中の式も示す）',
+    choices: 'それぞれの正誤と理由（誤りは、どこが誤りで、正しくは何かを示す）',
+    system: ['タテの流れ：しくみが起こる順序と因果関係', 'ヨコのつながり：同じしくみや考え方が出てくるほかの単元・現象',
+      '混同しやすい細胞、器官、ホルモン、酵素、用語の比較（表にする）', '重要な数値と、体・細胞・生態系の中での位置関係'],
+    range: 'どの分野・単元・テーマの問題か',
+  },
+  化学基礎: {
+    solve: 'どの語句、物質、数値、図表、実験操作に注目すれば解けるか（計算問題は、公式の選び方と途中の式を省かず示す）',
+    choices: 'それぞれの正誤と理由（誤りは、どこが誤りで、正しくは何かを示す。数値の選択肢は、どんな取り違えでその値になるか分かるものは示す）',
+    system: ['タテの流れ：原理から結果までのつながり（構造、性質、反応の因果関係）', 'ヨコのつながり：同じ考え方を使うほかの物質・反応・単元',
+      '混同しやすい物質、用語、法則、単位の比較（表にする）', '重要な公式・数値と、周期表上の位置や実験器具の使い分け'],
+    range: 'どの分野・単元・テーマの問題か',
+  },
+};
+// 正解PDFと同じ呼び方（世界史は2025年度から科目が変わった）
+export const ktExamName = key => {
+  const [subject, year, kind] = key.split('|');
+  const name = subject !== '世界史' ? subject : +year >= 2025 ? '歴史総合・世界史探究' : '世界史B';
+  return `${year}年度の${name}・${kind}験`;
+};
+export function ktExplainRules(subject) {
+  const t = KT_EXPLAIN[subject];
+  return [
+    [
+      '解説は番号ごとに見出し「解答番号3（③→①）」を立て（追加で頼まれた正解の番号は「解答番号5」）、次の1〜5をこの順の小見出しにする。',
+      `  1. 解き方：${t.solve}`,
+      '  2. 答え',
+      `  3. 他の選択肢：${t.choices}`,
+      '  4. 知識の体系化：正解だけでなく他の選択肢の内容からも知識を広げ、次の観点で整理する',
+      ...t.system.map(s => `     - ${s}`),
+      `  5. 範囲：${t.range}`,
+    ].join('\n'),
+    'レイアウトは極力シンプルに、黒一色（色・絵文字・飾りは使わない）。覚えるべき語句は **太字** にする。教科書の範囲を超える内容は「発展」と明記する。',
+    '正解は正解PDFに従う。問題文や選択肢は丸ごと書き写さず、選択肢は番号と要点で示す。問題PDFで読めない箇所（「省略」など）は推測せず、読めないと書く。',
+    '出力は Markdown（見出し・箇条書き・表）。数式と化学式は $...$ で書く。',
+  ];
+}
+
 // wrong は [{q, mine, correct}]（丸数字）。spec は科目の決まり（kyotsu.js の KT_SUBJECTS）
 export function buildKtJob({ key, spec, score, full, wrong, problem, correctPdf }) {
   const [subject, year, kind] = key.split('|');
@@ -178,11 +226,8 @@ export function buildKtJob({ key, spec, score, full, wrong, problem, correctPdf 
     ...wrong.map(w => `   - 解答番号${w.q}：自分の解答 ${w.mine || '未入力'}／正解 ${w.correct}`),
   ].join('\n') : `採点結果：${score}/${full}点。間違えた問題はありません。`;
   const extra = `依頼と一緒に送られた文の「${EXTRA}」に番号があれば、その番号（正解した問題）の解説も同じ出力ファイルに足す。足した番号の分類や記録は変えない。`;
-  const explain = [
-    '解説は間違えた番号ごとに「解答番号3（③→①）」の形の見出しを立て、「問われていること」「正解の根拠」「選んだ選択肢がなぜ違うか」「覚えておくこと」を短く書く。',
-    '正解は正解PDFに従う。問題文や選択肢は丸ごと書き写さず、必要な箇所だけ触れる。',
-    '出力は Markdown（見出しと箇条書き）。装飾はしない。数式と化学式は $...$ で書く。',
-  ];
+  const explain = ktExplainRules(subject);
+  const using = `${ktExamName(key)}の問題PDFと正解PDFを使います。`;
   const classes = [
     ...spec.dims.map(d => `${d.k}（${d.label}）：次から1つ → ${d.opts.join('／')}`),
     ...(spec.topic ? ['topic（内容）：何を問う問題かを20字以内で書く。'] : []),
@@ -192,7 +237,7 @@ export function buildKtJob({ key, spec, score, full, wrong, problem, correctPdf 
   const job = {
     type: KT_JOB, key: '', title,
     inputs: [problem, correctPdf].filter(Boolean), outputs: [out],
-    task: `「${title}」の採点結果をもとに、(1) 間違えた問題の解説を出力ファイルに書き、(2) 間違えた問題の分類を kakomon-data/kyotsu.json の記録に入れてください。\n${result}`,
+    task: `「${title}」の採点結果をもとに、(1) 間違えた問題の解説を出力ファイルに書き、(2) 間違えた問題の分類を kakomon-data/kyotsu.json の記録に入れてください。\n${using}\n${result}`,
     rules: [
       ...explain,
       '分類は kakomon-data/kyotsu.json に入れる。アプリも同じファイルを書き換えるので、直前に git pull する。',
@@ -204,7 +249,7 @@ export function buildKtJob({ key, spec, score, full, wrong, problem, correctPdf 
       extra,
     ],
     // API で作るときは記録ファイルを直接書けないので、返事の形を決めてアプリが記録に入れる
-    apiTask: `「${title}」の採点結果をもとに、間違えた問題の解説と分類を作ってください。\n${result}`,
+    apiTask: `「${title}」の採点結果をもとに、間違えた問題の解説と分類を作ってください。\n${using}\n${result}`,
     apiRules: [
       ...explain,
       '解説をすべて書いたあとに「===分類===」だけの行を置き、その後に JSON の配列だけを書く（説明やコードの囲みは付けない）。',
@@ -212,9 +257,10 @@ export function buildKtJob({ key, spec, score, full, wrong, problem, correctPdf 
       ...classes,
     ],
     wish: '',
+    maxTokens: 32000, // 解説が長いので、ほかの依頼より上限を大きくする
   };
   if (wrong.length) return job;
-  const only = `「${title}」の依頼の文の「${EXTRA}」にある番号の解説を書いてください。\n${result}`;
+  const only = `「${title}」の依頼の文の「${EXTRA}」にある番号の解説を書いてください。\n${using}\n${result}`;
   return {
     ...job,
     task: `${only}\n番号がどこにも書かれていなければ、何番かを本人に聞いてください。`, rules: [...explain, extra],
@@ -296,7 +342,7 @@ export function apiSystem(job) {
   ].filter(Boolean).join('\n\n');
 }
 
-export async function callClaude({ apiKey, model, system, docs, text, onText, signal }) {
+export async function callClaude({ apiKey, model, system, docs, text, onText, signal, maxTokens = 20000 }) {
   // docs: [{ name, type: MIME, data: base64 } または { name, text }]
   const content = [
     ...docs.map(d => (d.text != null
@@ -315,7 +361,7 @@ export async function callClaude({ apiKey, model, system, docs, text, onText, si
       'anthropic-version': '2023-06-01',
       'anthropic-dangerous-direct-browser-access': 'true',
     },
-    body: JSON.stringify({ model, max_tokens: 20000, stream: true, system, messages: [{ role: 'user', content }] }),
+    body: JSON.stringify({ model, max_tokens: maxTokens, stream: true, system, messages: [{ role: 'user', content }] }),
   });
   if (!res.ok) {
     let msg = `${res.status}`;

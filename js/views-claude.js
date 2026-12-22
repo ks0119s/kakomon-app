@@ -121,7 +121,7 @@ async function runApi(job) {
     }
     st.textContent = '作成中…（数分かかることがあります）';
     out = await callClaude({
-      apiKey: S.cfg.apiKey, model: S.cfg.model, system: apiSystem(job), docs, signal: ctrl.signal,
+      apiKey: S.cfg.apiKey, model: S.cfg.model, system: apiSystem(job), docs, signal: ctrl.signal, maxTokens: job.maxTokens,
       text: '添付の資料をもとに、依頼どおりに作成してください。',
       onText: t => { sv.textContent = t; sv.scrollTop = sv.scrollHeight; },
     });

@@ -11,6 +11,8 @@ export function renderMarkdown(src) {
     .replace(/\\\[([\s\S]+?)\\\]/g, (_, t) => keep(t, true))
     .replace(/\\\(([\s\S]+?)\\\)/g, (_, t) => keep(t, false))
     .replace(/(^|[^\\$])\$(?!\s)([^$\n]+?)\$(?!\d)/g, (_, pre, t) => pre + keep(t, false))
+    // 「**『史記』**の」のように日本語のかっこが端にあると ** のまま残るので、先に <strong> にする
+    .replace(/\*\*(?=[^\s*])([^\n]*?[^\s*])\*\*/g, '<strong>$1</strong>')
   )).join('');
 
   let html = window.marked.parse(text, { breaks: true, gfm: true });

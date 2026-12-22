@@ -2,12 +2,11 @@
 import { S, saveCfg, connect, refresh, uploadText, fileAt, clearLocalData } from './core.js';
 import { GitHub } from './gh.js';
 import { DATA_PATH } from './store.js';
-import { splitKey, subjectColor } from './catalog.js';
+import { subjectColor } from './catalog.js';
 import { esc, today, md } from './ui.js';
 import { claudeMd } from './claudemd.js';
 import { subjHref } from './routes.js';
 import { examsOf, univsWith, subjStats, recommend } from './stats.js';
-import { examRow } from './views-exam.js';
 import { KT_SUBJECTS, itemsOf } from './kyotsu.js';
 
 // ---------- 初期設定 ----------
@@ -90,33 +89,10 @@ function subjectCard(univ, subject, big, opts = {}) {
     <span class="scard-kpis">
       ${isMath && st.qn ? `<span>得点率 <b>${st.qRate ?? '—'}${st.qRate != null ? '%' : ''}</b></span><span>通しで <b>${st.years}</b>年度</span>`
         : `<span>平均 <b>${st.avg ?? '—'}${st.avg != null ? '%' : ''}</b></span><span>最高 <b>${st.best ?? '—'}${st.best != null ? '%' : ''}</b></span>`}
-      ${st.redo ? `<span>やり直し <b>${st.redo}</b></span>` : ''}
     </span>
     ${opts.note ? `<span class="scard-note">${esc(opts.note)}</span>` : ''}
     ${next ? `<span class="scard-next">次は ${esc(next)}</span>` : ''}
   </a>`;
-}
-
-// 今日やること（予定日が来た過去問・やり直し・この先の予定）。keep(key) で教科を絞る。何もなければ出さない
-function todoSection(keep = () => true) {
-  const t = today();
-  const due = [], redos = [];
-  for (const [key, r] of Object.entries(S.store.data.exams)) {
-    if (!S.cat.byKey.has(key) || !keep(key)) continue;
-    if (r.redo) redos.push(key);
-    else if (r.nextDate && r.nextDate <= t) due.push(key);
-  }
-  due.sort((a, b) => S.store.rec(a).nextDate.localeCompare(S.store.rec(b).nextDate));
-  const upcoming = Object.entries(S.store.data.exams)
-    .filter(([k, r]) => S.cat.byKey.has(k) && keep(k) && !r.redo && r.nextDate > t)
-    .sort((a, b) => a[1].nextDate.localeCompare(b[1].nextDate)).slice(0, 4).map(([k]) => k);
-  if (!due.length && !redos.length && !upcoming.length) return '';
-  return `<section>
-    <div class="sec-head"><h2>今日やること</h2></div>
-    ${due.length ? `<ul class="rows">${due.map(k => examRow(k)).join('')}</ul>` : '<p class="muted">予定日が来ている過去問はありません。</p>'}
-    ${redos.length ? `<h3>やり直し</h3><ul class="rows">${redos.map(k => examRow(k)).join('')}</ul>` : ''}
-    ${upcoming.length ? `<h3>この先の予定</h3><ul class="rows">${upcoming.map(k => examRow(k)).join('')}</ul>` : ''}
-  </section>`;
 }
 
 // 共通テストへの入口
@@ -159,7 +135,6 @@ export function homeView(el) {
     ${pick('英語')}${pick('数学')}${ktPick()}
     ${!S.cat.exams.length ? '<p class="muted">PDFがまだありません。<a href="#/upload">アップロード</a></p>' : ''}
   </section>
-  ${todoSection()}
   <section class="quick">
     ${rest.map(x => `<a class="btn sm" href="${subjHref(univsWith(x)[0], x)}">${esc(x)}</a>`).join('')}
     <a class="btn sm" href="#/list">過去問一覧</a>
@@ -179,7 +154,6 @@ export function englishView(el) {
   <section class="shelf">
     ${univs.map(u => subjectCard(u, '英語', false, { title: u, tag: u === main ? 'メイン' : '演習用' })).join('') || '<p class="muted">英語の過去問がまだありません。<a href="#/upload">アップロード</a></p>'}
   </section>
-  ${todoSection(k => splitKey(k).subject === '英語')}
   <section class="quick">
     <a class="btn sm" href="#/list">過去問一覧</a>
     <a class="btn sm" href="#/upload">アップロード</a>

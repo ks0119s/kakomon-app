@@ -15,8 +15,8 @@ import { buildFieldJob, buildPracticeJob } from './claude.js';
 // ---------- 部品 ----------
 function yearTiles(univ, subject, qn) {
   return `<div class="tiles">${examsOf(univ, subject).map(e => {
-    const s = S.store.status(e.key), b = S.store.best(e.key), r = S.store.rec(e.key);
-    const sub = s === 'done' ? (b != null ? `${b}%` : '演習済') : s === 'part' ? `${S.store.qDone(e.key)}/${qn || '?'}問` : s === 'redo' ? 'やり直し' : s === 'plan' ? `${md(r.nextDate)} 予定` : '';
+    const s = S.store.status(e.key), b = S.store.best(e.key);
+    const sub = s === 'done' ? (b != null ? `${b}%` : '演習済') : s === 'part' ? `${S.store.qDone(e.key)}/${qn || '?'}問` : '';
     return `<a class="tile t-${s}" href="${href('exam', e.key)}" title="${esc(examTitle(e.key))}：${STATUS_LABEL[s]}"><b>${e.year ?? '不明'}</b><span>${esc(sub)}</span></a>`;
   }).join('')}</div>`;
 }
@@ -58,7 +58,6 @@ export function subjectView(el, arg) {
   const kpi = (v, label, unit = '') => `<div class="kpi"><b>${v ?? '—'}<small>${v != null ? unit : ''}</small></b><span>${label}</span></div>`;
   const recs = isMath ? recommend(univ, subject, qn) : [];
   const fr = isMath ? fieldRows(univ, subject, qn) : null;
-  const plans = st.exams.filter(e => { const r = S.store.rec(e.key); return r.redo || r.nextDate; });
   const hasTrend = st.att.some(x => pct(x.a.score, x.a.max) != null);
   const others = isMath ? univsWith('数学').filter(u => u !== univ) : [];
   const back = isMath ? (isMain ? '' : `<a href="#/math">← 数学（${esc(S.cfg.mainUniv)}）</a>`) : '<a href="#/en">← 英語</a>';
@@ -76,7 +75,7 @@ export function subjectView(el, arg) {
       <h1>${esc(subject)}</h1>
       <div class="kpis">${isMath
         ? kpi(st.qRate, '大問の得点率', '%') + kpi(st.q.tried, `解いた大問（全${st.total * qn}題）`, '題') + kpi(st.years, `通しで解いた年度（全${st.total}）`, '年') + kpi(st.qAvgMin, '1題の平均時間', '分')
-        : kpi(st.years, `演習した年度（全${st.total}）`, '年') + kpi(st.avg, '平均得点率', '%') + kpi(st.best, '最高', '%') + kpi(st.redo, 'やり直し', '件')}</div>
+        : kpi(st.years, `演習した年度（全${st.total}）`, '年') + kpi(st.avg, '平均得点率', '%') + kpi(st.best, '最高', '%')}</div>
     </header>
 
     ${isMath ? `
@@ -103,11 +102,6 @@ export function subjectView(el, arg) {
     ${hasTrend ? trend : ''}` : ''}
 
     ${isMath ? `<section class="fold"><details><summary>年度ごとのページ</summary>${years}</details></section>` : `<section>${years}</section>`}
-
-    ${plans.length ? `<section><div class="sec-head"><h2>やり直し・予定</h2></div><ul class="rows">${plans.map(e => {
-      const r = S.store.rec(e.key);
-      return `<li><a class="row-link" href="${href('exam', e.key)}"><span class="t">${e.year}年</span>${r.redo ? '<span class="badge s-redo">やり直し</span>' : ''}${r.nextDate ? `<span class="badge s-plan">${md(r.nextDate)} 予定</span>` : ''}</a></li>`;
-    }).join('')}</ul></section>` : ''}
 
     ${isMath ? `<section>
       <div class="sec-head"><h2>Claude</h2></div>

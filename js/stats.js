@@ -11,12 +11,11 @@ export const qLimit = (univ, subject) => Math.max(5, Math.round(limitFor(subject
 export function subjStats(univ, subject) {
   const exams = examsOf(univ, subject);
   const qn = qnFor(univ, subject);
-  const st = { exams, qn, total: exams.length, years: 0, part: 0, redo: 0, pcts: [], att: [], q: { tried: 0, o: 0, t: 0, x: 0, min: 0, minN: 0 } };
+  const st = { exams, qn, total: exams.length, years: 0, part: 0, pcts: [], att: [], q: { tried: 0, o: 0, t: 0, x: 0, min: 0, minN: 0 } };
   for (const e of exams) {
     const r = S.store.data.exams[e.key];
     if (!r) continue;
     if (r.attempts?.length) st.years++; else if (S.store.qDone(e.key)) st.part++;
-    if (r.redo) st.redo++;
     for (const a of r.attempts || []) {
       st.att.push({ e, a });
       const p = pct(a.score, a.max);

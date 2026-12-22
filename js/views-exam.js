@@ -1,8 +1,8 @@
-// 過去問の一覧・1年度ぶんのページ（PDF・大問・通しの記録・復習・解答・Claude）・ファイル表示
+// 過去問の一覧・1年度ぶんのページ（PDF・大問・通しの記録・解答・Claude）・ファイル表示
 import { S, getBytes, deletePath, fileAt, qnFor } from './core.js';
 import { STATUS_LABEL } from './store.js';
 import { examKey, examTitle, splitKey, answerType, USER_ANSWER_TYPES, subjectColor } from './catalog.js';
-import { esc, toast, dialog, confirmBox, today, md, uid, pct, kb, ext, baseName, saveBytes } from './ui.js';
+import { esc, toast, dialog, confirmBox, today, uid, pct, kb, ext, baseName, saveBytes } from './ui.js';
 import { PdfViewer } from './pdfview.js';
 import { renderMarkdown } from './md.js';
 import { loadLib } from './libs.js';
@@ -12,14 +12,12 @@ import { qSection, qDialog, qOptions } from './qrecord.js';
 import { claudeJobDialog } from './views-claude.js';
 import { uploadAnswers } from './views-upload.js';
 
-// ---------- 状態の印と1行（ホームの「今日やること」でも使う） ----------
+// ---------- 状態の印と1行（一覧で使う） ----------
 function statusBadge(key) {
   const s = S.store.status(key);
   const b = S.store.best(key);
-  const r = S.store.rec(key);
   let t = STATUS_LABEL[s];
   if (s === 'done' && b != null) t += ` ${b}%`;
-  if (s === 'plan') t += ` ${md(r.nextDate)}`;
   return `<span class="badge s-${s}">${esc(t)}</span>`;
 }
 
@@ -41,7 +39,7 @@ export function listView(el) {
       <a class="btn" href="#/upload">アップロード</a>
     </div>
     <div class="filters">
-      <input type="search" id="q" value="${esc(LF.q)}" placeholder="検索（例：2019 数学、メモの言葉）">
+      <input type="search" id="q" value="${esc(LF.q)}" placeholder="検索（例：2019 数学）">
       <select id="fu">${opt('', LF.univ, 'すべての大学')}${univs.map(u => opt(u, LF.univ)).join('')}</select>
       <select id="fs">${opt('', LF.subject, 'すべての科目')}${subjects.map(s => opt(s, LF.subject)).join('')}</select>
       <select id="fst">${opt('', LF.status, 'すべての状態')}${Object.entries(STATUS_LABEL).map(([k, v]) => opt(k, LF.status, v)).join('')}</select>
@@ -56,8 +54,7 @@ export function listView(el) {
       if (LF.subject && e.subject !== LF.subject) return false;
       if (LF.status && S.store.status(e.key) !== LF.status) return false;
       if (!terms.length) return true;
-      const r = S.store.rec(e.key);
-      const hay = `${e.univ} ${e.subject} ${e.year} ${e.files.map(f => f.path).join(' ')} ${r.notes} ${(r.tags || []).join(' ')}`.toLowerCase();
+      const hay = `${e.univ} ${e.subject} ${e.year} ${e.files.map(f => f.path).join(' ')}`.toLowerCase();
       return terms.every(t => hay.includes(t));
     });
     el.querySelector('#cnt').textContent = `${list.length} 件`;
@@ -103,7 +100,6 @@ async function attemptDialog(key, att) {
     const i = r.attempts.findIndex(x => x.id === a.id);
     if (i >= 0) r.attempts[i] = a; else r.attempts.push(a);
     r.attempts.sort((x, y) => (x.date || '').localeCompare(y.date || ''));
-    if (r.nextDate && r.nextDate <= a.date) r.nextDate = '';
   });
   S.rerender(true);
 }
@@ -155,19 +151,6 @@ export function examView(el, key) {
   </section>
 
   <section>
-    <h2>復習</h2>
-    <form id="rv" class="form">
-      <div class="row">
-        <label class="check big"><input type="checkbox" name="redo"${r.redo ? ' checked' : ''}> やり直す</label>
-        <label>次に解く日<input type="date" name="nextDate" value="${esc(r.nextDate)}"></label>
-      </div>
-      <label>タグ（読点・カンマ区切り）<input name="tags" value="${esc((r.tags || []).join('、'))}" placeholder="例：時間不足、整数、和訳"></label>
-      <label>復習メモ<textarea name="notes" rows="6" placeholder="間違えた理由、覚えること、次に気をつけること">${esc(r.notes)}</textarea></label>
-      <p class="muted" id="rvmsg">入力すると自動で保存されます。</p>
-    </form>
-  </section>
-
-  <section>
     <div class="toolbar"><h2>解答・答案</h2></div>
     ${answers.length ? `<ul class="files">${answers.map(f => `<li><span class="t">${esc(answerType(f.path))}<small>${esc(baseName(f.path))}・${kb(f.size)}</small></span>
       <span class="acts">${fileButtons(f)}<button class="btn" data-rm="${esc(f.path)}">削除</button></span></li>`).join('')}</ul>` : '<p class="muted">まだありません。答案の写真・PDFや模範解答を集めておけます。</p>'}
@@ -212,23 +195,6 @@ export function examView(el, key) {
     if (t.dataset.act === 'grade') return claudeJobDialog({ kind: 'grade', key });
   };
 
-  const rv = el.querySelector('#rv');
-  let timer;
-  const saveReview = () => {
-    const fd = new FormData(rv);
-    S.store.update(key, x => {
-      x.redo = !!fd.get('redo');
-      x.nextDate = fd.get('nextDate');
-      x.tags = fd.get('tags').split(/[、,，]/).map(s => s.trim()).filter(Boolean);
-      x.notes = fd.get('notes');
-    });
-    el.querySelector('#rvmsg').textContent = '保存しました。';
-  };
-  let pending = false;
-  rv.oninput = () => { pending = true; clearTimeout(timer); timer = setTimeout(() => { pending = false; saveReview(); }, 700); };
-  rv.onchange = e => { if (e.target.type === 'checkbox' || e.target.type === 'date') { clearTimeout(timer); pending = false; saveReview(); S.rerender(true); } };
-  rv.onsubmit = e => e.preventDefault();
-
   el.querySelector('#up').onsubmit = async e => {
     e.preventDefault();
     const fd = new FormData(e.target);
@@ -245,8 +211,6 @@ export function examView(el, key) {
       btn.disabled = false; btn.textContent = 'GitHubにアップロード';
     }
   };
-  // 画面を離れるときは、入力途中のメモをすぐ保存する
-  return () => { clearTimeout(timer); if (pending && rv.isConnected) saveReview(); };
 }
 
 async function download(path) {

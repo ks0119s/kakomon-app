@@ -179,7 +179,6 @@ main > section.home-head, main > section.shelf, main > section.quick { backgroun
 .scard:not(.big) .strip i { height: 14px; }
 .strip .st-done { background: var(--sc); }
 .strip .st-part { background: color-mix(in srgb, var(--sc) 45%, var(--surface)); }
-.strip .st-redo { background: var(--warn); }
 .strip .st-plan { background: var(--surface); box-shadow: inset 0 0 0 1.5px var(--sc); }
 .scard-kpis { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 13px; color: var(--ink-2); }
 .scard-kpis b { font-family: var(--num); color: var(--ink); font-size: 16px; }
@@ -197,8 +196,6 @@ main > section.home-head, main > section.shelf, main > section.quick { backgroun
 .badge { display: inline-block; font-size: 12px; font-weight: 800; padding: 3px 10px; border-radius: 999px; background: var(--surface-2); color: var(--ink-2); white-space: nowrap; }
 .badge.s-done { background: color-mix(in srgb, var(--good) 15%, var(--surface)); color: var(--good-ink); }
 .badge.s-part { background: color-mix(in srgb, var(--f1) 14%, var(--surface)); color: var(--f1); }
-.badge.s-redo { background: color-mix(in srgb, var(--warn) 22%, var(--surface)); color: var(--warn-ink); }
-.badge.s-plan { background: none; box-shadow: inset 0 0 0 1.5px var(--line-2); color: var(--ink); }
 .toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; justify-content: space-between; margin-bottom: 12px; }
 .toolbar h1, .toolbar h2 { margin: 0; }
 .filters { display: grid; grid-template-columns: minmax(0, 2fr) repeat(3, minmax(0, 1fr)); gap: 8px; margin-bottom: 10px; }
@@ -315,8 +312,6 @@ main > section.home-head, main > section.shelf, main > section.quick { backgroun
 .tile.t-done { background: var(--sc); color: #fff; }
 .tile.t-done span { color: rgba(255, 255, 255, .9); }
 .tile.t-part { background: color-mix(in srgb, var(--sc) 20%, var(--surface)); }
-.tile.t-redo { border-color: var(--warn); background: color-mix(in srgb, var(--warn) 14%, var(--surface)); }
-.tile.t-plan { border: 1.5px dashed var(--sc); }
 .tile:hover { filter: brightness(.97); }
 
 /* ---------- 過去問の画面 ---------- */

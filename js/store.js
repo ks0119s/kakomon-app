@@ -1,4 +1,4 @@
-// 記録（演習記録・復習）を非公開リポジトリの kakomon-data/records.json に同期する
+// 演習記録を非公開リポジトリの kakomon-data/records.json に同期する
 // mocks は「過去問で模試を作る」機能の名残。読み込み・保存はそのまま通すが、アプリからは使わない（データを消さないため）。
 import { utf8ToB64 } from './gh.js';
 import { KT_SPEC } from './kyotsu.js';
@@ -149,10 +149,8 @@ export class Store {
   status(key) {
     const r = this.data.exams[key];
     if (!r) return 'todo';
-    if (r.redo) return 'redo';
     if (r.attempts?.length) return 'done';
     if (this.qDone(key) > 0) return 'part';
-    if (r.nextDate) return 'plan';
     return 'todo';
   }
 
@@ -178,7 +176,6 @@ export class Store {
       const q = (r.qs[n] = r.qs[n] || { tries: [] });
       if (field !== undefined) q.field = field;
       if (tr) { q.tries.push(tr); q.tries.sort((x, y) => (x.date || '').localeCompare(y.date || '')); }
-      if (tr && r.nextDate && r.nextDate <= tr.date) r.nextDate = '';
     });
   }
 
@@ -191,5 +188,5 @@ export class Store {
 
 }
 
-export const STATUS_LABEL = { todo: '未着手', plan: '予定', part: '一部演習', done: '演習済', redo: 'やり直し' };
+export const STATUS_LABEL = { todo: '未着手', part: '一部演習', done: '演習済' };
 export const RESULT = { o: { mark: '○', label: '完答' }, t: { mark: '△', label: '部分点' }, x: { mark: '×', label: '解けず' } };

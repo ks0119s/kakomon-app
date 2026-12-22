@@ -257,7 +257,7 @@ export function buildKtJob({ key, spec, score, full, wrong, problem, correctPdf 
       `items のキー「${key}|解答番号」の記録だけを直す。記録がない番号と deleted: true の番号は解説だけ書き、記録は足さない・戻さない。`,
       '空の項目だけを埋める。すでに入っている値は本人が直したものかもしれないので変えない。mine・correct・note・tryId などほかの項目は消さない。',
       ...classes,
-      'cause を入れた記録には "causeGuess": true も付ける（アプリが「推定」と表示する）。',
+      'cause を入れた記録には "causeGuess": true も付ける（選んだ番号が直されたら原因を消すための内部の印。表示と統計では区別しない）。',
       '直した記録の updatedAt を今の時刻（ミリ秒）にし、保存後に JSON として読めることを確かめる。',
       extra,
     ],

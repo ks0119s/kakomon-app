@@ -91,8 +91,7 @@ function analysis(subject) {
   });
   const blocks = [['回ごと', table(['回', '間違い', '得点'], byExam, [1, 2])]];
   for (const d of spec.dims) blocks.push([`${d.label}別`, table([d.label, '問'], countBy(items, d.k, d.opts), [1])]);
-  const guessed = items.filter(x => x.cause && x.causeGuess).length;
-  if (items.some(x => x.cause)) blocks.push([guessed ? `原因別<small>（うち推定 ${guessed}問）</small>` : '原因別', table(['原因', '問'], countBy(items, 'cause', spec.causes), [1])]);
+  if (items.some(x => x.cause)) blocks.push(['原因別', table(['原因', '問'], countBy(items, 'cause', spec.causes), [1])]);
   if (spec.wrongField) {
     const wrong = items.filter(x => x.wrongField);
     if (wrong.length) blocks.push(['誤答の分野が正解と違った', table(['選んだ誤答の分野', '問'], countBy(wrong, 'wrongField'), [1])]);
@@ -379,10 +378,10 @@ function examView(el, subject, year, kind) {
       <tbody>${items.map(x => `<tr>
         <td>${x.q}</td>
         <td${(x.correct || '').length > 4 ? '' : ' class="nw"'}>${esc(x.mine || '—')}→${esc(x.correct || '—')}</td>
-        <td>${esc(tags(x)) || '<span class="kt-none">未分類</span>'}${x.cause ? `<br>${esc(x.cause)}${x.causeGuess ? '（推定）' : ''}` : ''}${x.note ? `<br>${esc(x.note)}` : ''}</td>
+        <td>${esc(tags(x)) || '<span class="kt-none">未分類</span>'}${x.cause ? `<br>${esc(x.cause)}` : ''}${x.note ? `<br>${esc(x.note)}` : ''}</td>
         <td class="n"><button type="button" class="btn sm" data-edit="${x.q}">編集</button></td>
       </tr>`).join('')}</tbody></table>
-      <p class="muted">「編集」で分野と原因を入れると、間違いの分析に出ます。${items.some(x => x.causeGuess) ? '（推定）の原因は、編集して保存すると確定します。' : ''}</p>` : '<p class="muted">まだ記録がありません。</p>'}
+      <p class="muted">「編集」で分野と原因を入れると、間違いの分析に出ます。</p>` : '<p class="muted">まだ記録がありません。</p>'}
     ${parts.length && items.length ? `<p class="kt-parts">大問別（間違い/問題数）：${parts.map(p => `${p.name} ${p.miss}/${p.size}`).join('、')}</p>` : ''}
   </section>
 
@@ -522,7 +521,7 @@ async function itemDialog(subject, key, item) {
     if (item && oldId !== id) remove(d);
     // 自動採点で入った記録は、どの採点のものか（tryId）を残す
     d.items[id] = { ...(item && oldId === id ? item : {}), ...v, exam: key, q, mine: circled(v.mine), correct: circled(v.correct), updatedAt: Date.now() };
-    delete d.items[id].causeGuess; // 本人が保存したら、原因は推定ではなくなる
+    delete d.items[id].causeGuess; // 本人が保存した原因は、番号を直しても消さない
   });
   S.rerender(true);
   if (res.go === 'next') return itemDialog(subject, key, null);

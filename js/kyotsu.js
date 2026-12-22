@@ -262,7 +262,7 @@ export function splitClassReply(text) {
   return { md: body.trim(), list };
 }
 
-// 分類を「間違えた問題」に入れる。空の項目だけを埋め（本人が入れた値は変えない）、原因には推定の印を付ける
+// 分類を「間違えた問題」に入れる。空の項目だけを埋め（本人が入れた値は変えない）、原因には内部の印（causeGuess）を付ける
 export function applyClass(data, examKey, list, now = Date.now()) {
   const spec = KT_SUBJECTS[examKey.split('|')[0]];
   const fields = spec.dims.find(d => d.k === 'field').opts;

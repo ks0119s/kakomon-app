@@ -36,6 +36,8 @@ function parseHash() {
 function render() {
   let { name, arg } = parseHash();
   if (!S.cfg.token && name !== 'setup') { location.replace('#/setup'); return; }
+  // 共通テストを大学の一覧として扱っていた古い版のアドレスは、共通テストのページへ
+  if ((name === 'subject' || name === 'exam') && arg.startsWith('共通テスト|')) { location.replace('#/kt'); return; }
   const view = $('#view');
   if (typeof cleanup === 'function') { try { cleanup(); } catch { /* ignore */ } }
   cleanup = null;

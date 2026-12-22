@@ -1,5 +1,6 @@
-// 起動を速くするためのキャッシュ（アプリ本体だけ。GitHub や Claude への通信には触らない）
-const VER = 'kk-v12';
+// アプリ本体のキャッシュ（GitHub や Claude への通信には触らない）
+// アプリ本体は「まず最新を取り、つながらないときだけ手元」。古いファイルと新しいファイルが混ざると画面が壊れるため
+const VER = 'kk-v13';
 const SHELL = ['./', 'index.html', 'style.css', 'manifest.webmanifest', 'icon.svg'];
 const isLib = u => /\/lib\//.test(u.pathname);
 
@@ -34,23 +35,16 @@ self.addEventListener('fetch', e => {
   if (own && u.pathname.includes('/blob-cache/')) return;
   e.respondWith((async () => {
     const c = await caches.open(VER);
-    const hit = await c.match(r, { ignoreSearch: false });
-    // ライブラリとフォントは変わらないので、あればそのまま返す
-    if (hit && (isLib(u) || font)) return hit;
-    // それ以外は「まず手元を返し、裏で最新を取る」
-    const net = fetch(r, own && !isLib(u) ? { cache: 'no-cache' } : undefined).then(async res => {
-      if (res.ok || res.type === 'opaque') {
-        const copy = res.clone();
-        if (hit && res.ok) {
-          const a = hit.headers.get('etag') || hit.headers.get('last-modified');
-          const b = res.headers.get('etag') || res.headers.get('last-modified');
-          if (a && b && a !== b && own) notify();
-        }
-        c.put(r, copy);
-      }
+    const lib = isLib(u) || font; // ライブラリとフォントは変わらないので、あればそのまま返す
+    if (lib) { const hit = await c.match(r); if (hit) return hit; }
+    try {
+      const res = await fetch(r, lib ? undefined : { cache: 'no-cache' });
+      if (res.ok || res.type === 'opaque') c.put(r, res.clone());
       return res;
-    });
-    if (hit) { net.catch(() => {}); return hit; }
-    return net;
+    } catch (err) {
+      const hit = await c.match(r);
+      if (hit) return hit;
+      throw err;
+    }
   })());
 });

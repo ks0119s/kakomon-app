@@ -664,3 +664,13 @@ a.fchip { text-decoration: none; }
 .ms-ask { margin: 14px 0; padding: 12px 0; border-top: 1px solid var(--ink); border-bottom: 1px solid var(--ink); }
 .ms-ask p { margin: 6px 0; }
 .ms-ask .row { flex-wrap: wrap; gap: 8px; }
+
+/* 共通テストの解説の色（依頼文の c-red / c-blue / c-green） */
+.md .c-red { color: #c62828; }
+.md .c-blue { color: #1565c0; }
+.md .c-green { color: #2e7d32; }
+@media (prefers-color-scheme: dark) {
+  .md .c-red { color: #ff8a80; }
+  .md .c-blue { color: #82b1ff; }
+  .md .c-green { color: #81c995; }
+}

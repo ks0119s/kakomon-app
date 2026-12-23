@@ -1,6 +1,9 @@
 // Markdown + 数式（KaTeX）の表示。Claude の解答や予想問題を読むために使う
 const escHtml = s => s.replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
 
+// 「0\,^\circ」のように空白命令の直後に ^ や _ があると KaTeX がエラー（赤字でそのまま表示）になるので、空の {} をはさむ
+const fixTex = t => t.replace(/(\\[,;:!>]|\\(?:thinspace|medspace|thickspace|negthinspace|negmedspace|negthickspace)(?![a-zA-Z]))\s*(?=[\^_'])/g, '$1{}');
+
 export function renderMarkdown(src) {
   const maths = [];
   const keep = (tex, display) => { maths.push({ tex, display }); return `KKMATH${maths.length - 1}KK`; };
@@ -20,7 +23,7 @@ export function renderMarkdown(src) {
   return html.replace(/KKMATH(\d+)KK/g, (_, i) => {
     const m = maths[+i];
     try {
-      return window.katex.renderToString(m.tex, { displayMode: m.display, throwOnError: false, output: 'html' });
+      return window.katex.renderToString(fixTex(m.tex), { displayMode: m.display, throwOnError: false, output: 'html' });
     } catch { return escHtml(m.tex); }
   });
 }

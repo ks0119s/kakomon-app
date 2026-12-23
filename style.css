@@ -666,13 +666,14 @@ a.fchip { text-decoration: none; }
 .ms-ask .row { flex-wrap: wrap; gap: 8px; }
 
 /* 共通テストの解説の色（依頼文の c-red / c-blue / c-green） */
-.md .c-red { color: #c62828; }
-.md .c-blue { color: #1565c0; }
-.md .c-green { color: #2e7d32; }
-.md mark { background: #fff3a0; color: inherit; padding: 0 .1em; }
+.md .c-red { color: #b0404a; }
+.md .c-blue { color: #2f5f8f; }
+.md .c-green { color: #2e6e5c; }
+/* 蛍光ペンは文字の下半分に引く */
+.md mark { background: linear-gradient(transparent 52%, #fbe8a0 52%); color: inherit; padding: 0 .1em; }
 @media (prefers-color-scheme: dark) {
-  .md .c-red { color: #ff8a80; }
-  .md .c-blue { color: #82b1ff; }
-  .md .c-green { color: #81c995; }
-  .md mark { background: rgba(255, 213, 0, .28); }
+  .md .c-red { color: #eea3a8; }
+  .md .c-blue { color: #9fc1e8; }
+  .md .c-green { color: #97ccb8; }
+  .md mark { background: linear-gradient(transparent 58%, rgba(226, 172, 82, .5) 58%); }
 }

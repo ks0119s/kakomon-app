@@ -245,9 +245,11 @@ function askHtml(key, nWrong, asked, hasProblem) {
   </div>`;
   if (!hasProblem) return `<div class="ms-ask">${open ? `<div class="row">${open}</div>` : ''}
     <p class="muted">この回の問題PDFがないので、解説は頼めません。上の「問題と正解」から追加してください。</p></div>`;
+  const spec = KT_SUBJECTS[key.split('|')[0]];
+  const classNames = [...spec.dims.map(d => d.label), ...(spec.topic ? ['内容'] : []), '原因'].join('・');
   return `<div class="ms-ask">
     <div class="row">${open}<button type="button" class="btn${asked.explain ? '' : ' primary'}" data-act="ask">${asked.explain ? 'もう一度頼む' : 'Claudeに解説と分類を頼む'}</button></div>
-    ${asked.explain ? '' : `<p class="muted">${nWrong ? `間違えた${nWrong}問の解説を作り、分野・内容・原因を「間違えた問題」に入れます。` : ''}${EXTRA_HINT}</p>`}
+    ${asked.explain ? '' : `<p class="muted">${nWrong ? `間違えた${nWrong}問の解説を作り、${classNames}を「間違えた問題」に入れます。` : ''}${EXTRA_HINT}</p>`}
   </div>`;
 }
 

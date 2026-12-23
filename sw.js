@@ -1,6 +1,6 @@
 // アプリ本体のキャッシュ（GitHub や Claude への通信には触らない）
 // アプリ本体は「まず最新を取り、つながらないときだけ手元」。古いファイルと新しいファイルが混ざると画面が壊れるため
-const VER = 'kk-v29';
+const VER = 'kk-v30';
 const SHELL = ['./', 'index.html', 'style.css', 'manifest.webmanifest', 'icon.svg'];
 const isLib = u => /\/lib\//.test(u.pathname);
 
@@ -34,7 +34,7 @@ self.addEventListener('fetch', e => {
   if (!own && !font) return; // GitHub / Anthropic などはそのまま
   if (own && u.pathname.includes('/blob-cache/')) return;
   e.respondWith((async () => {
-    const c = await caches.open(VER);
+    const c = await caches.open(font ? 'kk-fonts' : VER); // フォントはアプリを更新しても残す
     const lib = isLib(u) || font; // ライブラリとフォントは変わらないので、あればそのまま返す
     if (lib) { const hit = await c.match(r); if (hit) return hit; }
     try {

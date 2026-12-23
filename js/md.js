@@ -4,6 +4,20 @@ const escHtml = s => s.replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>':
 // 「0\,^\circ」のように空白命令の直後に ^ や _ があると KaTeX がエラー（赤字でそのまま表示）になるので、空の {} をはさむ
 const fixTex = t => t.replace(/(\\[,;:!>]|\\(?:thinspace|medspace|thickspace|negthinspace|negmedspace|negthickspace)(?![a-zA-Z]))\s*(?=[\^_'])/g, '$1{}');
 
+// それでも表示できない数式は、赤いコードを出さずに、読める文字に直して本文の色で出す
+const SYM = { circ: '°', times: '×', cdot: '·', div: '÷', pm: '±', to: '→', rightarrow: '→', longrightarrow: '→', rightleftharpoons: '⇄', le: '≦', leq: '≦', ge: '≧', geq: '≧', neq: '≠', approx: '≒', sqrt: '√', alpha: 'α', beta: 'β', gamma: 'γ', delta: 'δ', Delta: 'Δ', theta: 'θ', pi: 'π', mu: 'μ', left: '', right: '' };
+function plainTex(tex) {
+  let t = tex.replace(/\\(begin|end)\{[^{}]*\}/g, '').replace(/\\\\/g, ' ').replace(/\^\s*\{?\s*\\circ\s*\}?/g, '°');
+  for (let prev; prev !== t;) {
+    prev = t;
+    t = t.replace(/\\(?:SI|qty)\s*\{([^{}]*)\}\s*\{([^{}]*)\}/g, '$1 $2')
+      .replace(/\\(?:mathrm|mathbf|boldsymbol|text|textbf|operatorname|ce|pu)\s*\{([^{}]*)\}/g, '$1')
+      .replace(/\\[dt]?frac\s*\{([^{}]*)\}\s*\{([^{}]*)\}/g, '($1)/($2)')
+      .replace(/([\^_])\{([^{}]{2,})\}/g, '$1($2)');
+  }
+  return t.replace(/\\([a-zA-Z]+)/g, (_, n) => SYM[n] ?? n).replace(/\\[,;:!> ]|~/g, ' ').replace(/\\(.)/g, '$1').replace(/[{}&]/g, '').trim();
+}
+
 export function renderMarkdown(src) {
   const maths = [];
   const keep = (tex, display) => { maths.push({ tex, display }); return `KKMATH${maths.length - 1}KK`; };
@@ -23,7 +37,7 @@ export function renderMarkdown(src) {
   return html.replace(/KKMATH(\d+)KK/g, (_, i) => {
     const m = maths[+i];
     try {
-      return window.katex.renderToString(fixTex(m.tex), { displayMode: m.display, throwOnError: false, output: 'html' });
-    } catch { return escHtml(m.tex); }
+      return window.katex.renderToString(fixTex(m.tex), { displayMode: m.display, throwOnError: true, strict: 'ignore', output: 'html' });
+    } catch { return `<span class="tex-plain">${escHtml(plainTex(m.tex))}</span>`; }
   });
 }

@@ -26,8 +26,9 @@ const RULES = {
 };
 for (const s of ['日本史', '世界史', '地理', '政治経済', '倫理']) RULES[s] = RULES.論述;
 for (const s of ['現代文', '古文', '漢文']) RULES[s] = RULES.国語;
+const TEX_RULE = '温度は数式にせず「0 ℃」のように ℃ の文字で書く。数式はアプリの KaTeX で表示できる命令だけを使う（化学式の ce は使える。siunitx などの拡張は使わない）。';
 const DEFAULT_RULE = ['各設問に「解答例」と「解説」を書く。'];
-const rulesFor = subject => [...(RULES[subject] || DEFAULT_RULE), '出力は Markdown（見出しと箇条書き）。装飾はしない。'];
+const rulesFor = subject => [...(RULES[subject] || DEFAULT_RULE), '出力は Markdown（見出しと箇条書き）。装飾はしない。', TEX_RULE];
 
 const GRADING = [
   '問題PDFと答案を照らし合わせ、設問ごとに「得点の目安／配点」「よい点」「減点箇所と理由」「書き直し例」を書く。',
@@ -257,6 +258,7 @@ export function ktExplainRules(subject) {
     '赤と蛍光ペンは短い語句に付けて文全体は塗らない。同じ語句に赤・蛍光ペン・下線を重ねない。style 属性は表示で消えるので使わない。下線（<u>語句</u>）と要点の囲み（行頭に >）は必要なときだけ使う。',
     '正解は正解PDFに従う。問題文や選択肢は丸ごと書き写さず、選択肢は番号と要点で示す。問題PDFで読めない箇所（「省略」など）は推測せず、読めないと書く。',
     '出力は Markdown（見出し・箇条書き・表）。数式と化学式は $...$ で書く。',
+    TEX_RULE,
   ];
 }
 

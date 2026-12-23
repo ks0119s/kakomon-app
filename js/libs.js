@@ -18,7 +18,7 @@ const css = href => new Promise(ok => {
 
 const LOADERS = {
   pdf: () => script(base + 'pdf.min.js'),
-  md: () => Promise.all([script(base + 'marked.min.js'), script(base + 'purify.min.js'), css(base + 'katex/katex.min.css'), script(base + 'katex/katex.min.js')]),
+  md: () => Promise.all([script(base + 'marked.min.js'), script(base + 'purify.min.js'), css(base + 'katex/katex.min.css'), script(base + 'katex/katex.min.js').then(() => script(base + 'katex/contrib/mhchem.min.js'))]), // mhchem は化学式の \ce{} 用
 };
 
 export function loadLib(name) {

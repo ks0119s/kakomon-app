@@ -669,8 +669,10 @@ a.fchip { text-decoration: none; }
 .md .c-red { color: #c62828; }
 .md .c-blue { color: #1565c0; }
 .md .c-green { color: #2e7d32; }
+.md mark { background: #fff3a0; color: inherit; padding: 0 .1em; }
 @media (prefers-color-scheme: dark) {
   .md .c-red { color: #ff8a80; }
   .md .c-blue { color: #82b1ff; }
   .md .c-green { color: #81c995; }
+  .md mark { background: rgba(255, 213, 0, .28); }
 }

@@ -261,7 +261,8 @@ export function fileView(el, path) {
       } else if (isText) {
         const text = new TextDecoder().decode(bytes);
         if (e === 'md') await loadLib('md');
-        body.innerHTML = e === 'md' ? `<article class="md">${renderMarkdown(text)}</article>` : `<pre class="pre">${esc(text)}</pre>`;
+        const cls = ['解説', 'Claude解説'].includes(answerType(path)) ? 'md kaisetsu' : 'md';
+        body.innerHTML = e === 'md' ? `<article class="${cls}">${renderMarkdown(text)}</article>` : `<pre class="pre">${esc(text)}</pre>`;
       } else {
         body.innerHTML = '<p class="pad">この形式は表示できません。「保存」で端末に保存してください。</p>';
       }

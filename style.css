@@ -642,9 +642,12 @@ a.fchip { text-decoration: none; }
 .kt-none { color: var(--ink-2); }
 .kt-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); gap: 8px 32px; align-items: start; }
 .kt-total { font-weight: 700; }
-.kt-radar { display: block; width: 100%; max-width: 360px; height: auto; margin: 0 auto; }
-.kt-radar .ax { fill: var(--ink); font: 700 12px var(--num); }
-.kt-radar .val { fill: var(--ink); font: 800 16px var(--num); }
+.kt-grid > div:has(.kt-radar) { grid-column: 1 / -1; text-align: center; }
+.kt-grid > div:has(.kt-radar) h3 { text-align: left; }
+.kt-radar { display: block; width: 100%; max-width: 420px; height: auto; margin: 0 auto; font-variant-numeric: tabular-nums; }
+.kt-radar .nm { fill: var(--ink); font-size: 11.5px; font-weight: 600; }
+.kt-radar .val { fill: var(--ink); font: 700 23px var(--num); }
+.kt-radar .unit { font-size: 11px; font-weight: 600; }
 .kt-parts { margin: 12px 0 0; font-size: 14px; }
 .kt-score { margin: 0; font-family: var(--num); }
 .kt-score b { font-size: 46px; line-height: 1.1; }

@@ -140,35 +140,41 @@ export function scoreChart(box, { labels, series, max, links = true }) {
 }
 
 // 間違いの原因のレーダーチャート（黒一色。数は各軸の名前の下に書く）。rows: [[名前, 問数], …]（3項目以上）
+// 0問は中心の小さな円。中心の一点に集めると形が線につぶれるため
 // 寸法が決まっているので、閉じた details の中でも描ける（描き直さない）
 export function radarSvg(rows) {
-  const W = 360, H = 260, R = 72, cx = W / 2;
+  const W = 360, R = 72, R0 = 14, PAD = 6;
   const n = rows.length;
   const max = Math.max(1, ...rows.map(r => r[1]));
   const ang = i => (i / n) * 2 * Math.PI - Math.PI / 2;
-  // 上下の端がそろうように中心を決める
   const sins = rows.map((r, i) => Math.sin(ang(i)));
-  const cy = H / 2 - ((Math.min(...sins) + Math.max(...sins)) / 2) * (R + 14);
+  const cx = W / 2, cy = 0;
   const at = (i, d) => [cx + Math.cos(ang(i)) * d, cy + Math.sin(ang(i)) * d];
-  const poly = d => rows.map((r, i) => at(i, d(r, i)).map(v => v.toFixed(1)).join(',')).join(' ');
-  let g = '';
-  for (const k of [0.25, 0.5, 0.75, 1]) g += `<polygon points="${poly(() => R * k)}" fill="none" stroke="var(--line-2)"/>`;
+  const f = v => v.toFixed(1);
+  const rad = v => R0 + ((R - R0) * v) / max;
+  const ring = (d, extra = '') => `<circle cx="${cx}" cy="${cy}" r="${f(d)}" fill="none" stroke="var(--ink)" ${extra}/>`;
+  let g = ring(R, 'stroke-opacity=".22"') + ring((R + R0) / 2, 'stroke-opacity=".14" stroke-dasharray="1 4" stroke-linecap="round"') + ring(R0, 'stroke-opacity=".14"');
   rows.forEach((r, i) => {
-    const [x, y] = at(i, R);
-    g += `<line x1="${cx}" y1="${cy.toFixed(1)}" x2="${x.toFixed(1)}" y2="${y.toFixed(1)}" stroke="var(--line-2)"/>`;
+    const [x1, y1] = at(i, R0), [x2, y2] = at(i, R);
+    g += `<line x1="${f(x1)}" y1="${f(y1)}" x2="${f(x2)}" y2="${f(y2)}" stroke="var(--ink)" stroke-opacity=".14"/>`;
   });
-  g += `<polygon points="${poly(r => (R * r[1]) / max)}" fill="var(--ink)" fill-opacity=".1" stroke="var(--ink)" stroke-width="2" stroke-linejoin="round"/>`;
+  g += `<polygon points="${rows.map((r, i) => at(i, rad(r[1])).map(f).join(',')).join(' ')}" fill="var(--ink)" fill-opacity=".07" stroke="var(--ink)" stroke-width="1.5" stroke-linejoin="round"/>`;
+  // 名前と数（2行で高さ38）。上の軸は円の上、下の軸は円の下、横の軸は高さの中ほどにそろえる
+  let lo = -R, hi = R;
   rows.forEach(([name, v], i) => {
-    const [px, py] = at(i, (R * v) / max);
-    if (v) g += `<circle cx="${px.toFixed(1)}" cy="${py.toFixed(1)}" r="3.5" fill="var(--ink)"/>`;
-    const c = Math.cos(ang(i)), s = Math.sin(ang(i));
-    const [lx, ly] = at(i, R + 10);
+    if (v) {
+      const [px, py] = at(i, rad(v));
+      g += `<circle cx="${f(px)}" cy="${f(py)}" r="3.5" fill="var(--ink)" stroke="var(--surface)" stroke-width="1.5"/>`;
+    }
+    const c = Math.cos(ang(i)), s = sins[i];
+    const [lx, ly] = at(i, R + 12);
     const anchor = c > 0.3 ? 'start' : c < -0.3 ? 'end' : 'middle';
-    // 上の軸は上へ、下の軸は下へ、横の軸は高さの中ほどにそろえる
-    const top = ly - (s < -0.9 ? 24 : s > 0.9 ? -4 : 10);
-    g += `<text x="${lx.toFixed(1)}" y="${(top + 8).toFixed(1)}" text-anchor="${anchor}" class="ax">${esc(name)}</text>
-      <text x="${lx.toFixed(1)}" y="${(top + 25).toFixed(1)}" text-anchor="${anchor}" class="val">${v}問</text>`;
+    const top = s < -0.9 ? ly - 36 : s > 0.9 ? ly : ly - 19;
+    lo = Math.min(lo, top); hi = Math.max(hi, top + 38);
+    g += `<g${v ? '' : ' opacity=".4"'} text-anchor="${anchor}">
+      <text x="${f(lx)}" y="${f(top + 11)}" class="nm">${esc(name)}</text>
+      <text x="${f(lx)}" y="${f(top + 35)}" class="val">${v}<tspan class="unit" dx="1.5">問</tspan></text></g>`;
   });
   const label = rows.map(([name, v]) => `${name} ${v}問`).join('、');
-  return `<svg class="kt-radar" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(label)}">${g}</svg>`;
+  return `<svg class="kt-radar" viewBox="0 ${f(lo - PAD)} ${W} ${f(hi - lo + PAD * 2)}" role="img" aria-label="${esc(label)}">${g}</svg>`;
 }

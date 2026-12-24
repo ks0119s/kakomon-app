@@ -140,7 +140,7 @@ export function scoreChart(box, { labels, series, max, links = true }) {
 }
 
 // 間違いの原因のレーダーチャート（黒一色。数は各軸の名前の下に書く）。rows: [[名前, 問数], …]（3項目以上）
-// 0問は中心の小さな円。中心の一点に集めると形が線につぶれるため
+// 0問は内側の小さな多角形の上。中心の一点に集めると形が線につぶれるため
 // 寸法が決まっているので、閉じた details の中でも描ける（描き直さない）
 export function radarSvg(rows) {
   const W = 360, R = 72, R0 = 14, PAD = 6;
@@ -152,19 +152,21 @@ export function radarSvg(rows) {
   const at = (i, d) => [cx + Math.cos(ang(i)) * d, cy + Math.sin(ang(i)) * d];
   const f = v => v.toFixed(1);
   const rad = v => R0 + ((R - R0) * v) / max;
-  const ring = (d, extra = '') => `<circle cx="${cx}" cy="${cy}" r="${f(d)}" fill="none" stroke="var(--ink)" ${extra}/>`;
-  let g = ring(R, 'stroke-opacity=".22"') + ring((R + R0) / 2, 'stroke-opacity=".14" stroke-dasharray="1 4" stroke-linecap="round"') + ring(R0, 'stroke-opacity=".14"');
+  const poly = d => rows.map((r, i) => at(i, d(r, i)).map(f).join(',')).join(' ');
+  // 目盛りは外枠と0の枠の2つだけ
+  const frame = (d, o) => `<polygon points="${poly(() => d)}" fill="none" stroke="var(--ink)" stroke-opacity="${o}" stroke-linejoin="round"/>`;
+  let g = frame(R, .24) + frame(R0, .14);
   rows.forEach((r, i) => {
     const [x1, y1] = at(i, R0), [x2, y2] = at(i, R);
     g += `<line x1="${f(x1)}" y1="${f(y1)}" x2="${f(x2)}" y2="${f(y2)}" stroke="var(--ink)" stroke-opacity=".14"/>`;
   });
-  g += `<polygon points="${rows.map((r, i) => at(i, rad(r[1])).map(f).join(',')).join(' ')}" fill="var(--ink)" fill-opacity=".07" stroke="var(--ink)" stroke-width="1.5" stroke-linejoin="round"/>`;
+  g += `<polygon points="${poly(r => rad(r[1]))}" fill="var(--ink)" fill-opacity=".07" stroke="var(--ink)" stroke-width="1.5" stroke-linejoin="round"/>`;
   // 名前と数（2行で高さ38）。上の軸は円の上、下の軸は円の下、横の軸は高さの中ほどにそろえる
   let lo = -R, hi = R;
   rows.forEach(([name, v], i) => {
     if (v) {
       const [px, py] = at(i, rad(v));
-      g += `<circle cx="${f(px)}" cy="${f(py)}" r="3.5" fill="var(--ink)" stroke="var(--surface)" stroke-width="1.5"/>`;
+      g += `<circle cx="${f(px)}" cy="${f(py)}" r="3" fill="var(--ink)"/>`;
     }
     const c = Math.cos(ang(i)), s = sins[i];
     const [lx, ly] = at(i, R + 12);

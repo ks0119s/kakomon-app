@@ -97,12 +97,14 @@ function analysis(subject) {
     if (wrong.length) blocks.push(['誤答の分野が正解と違った', table(['選んだ誤答の分野', '問'], countBy(wrong, 'wrongField'), [1])]);
   }
   const topics = spec.topic ? items.filter(x => x.topic) : [];
+  const dim = spec.dims[0]; // 世界史は時代、生物基礎・化学基礎は分野の順に並べる
+  const rank = x => (dim.opts.indexOf(x[dim.k]) + 1) || 99;
   return `<p class="kt-total">間違い ${items.length}問（${exams.length}回分）</p>
     <div class="kt-grid">${blocks.map(([t, h]) => `<div><h3>${t}</h3>${h}</div>`).join('')}</div>
-    ${topics.length ? `<h3>間違えた内容</h3>${table(['分野', '内容', '回・番号'],
-      [...topics].sort((a, b) => (a.field || '').localeCompare(b.field || '', 'ja')).map(x => {
+    ${topics.length ? `<h3>間違えた内容</h3>${table([dim.label, '内容', '回・番号'],
+      [...topics].sort((a, b) => rank(a) - rank(b)).map(x => {
         const [, y, kind] = x.exam.split('|');
-        return [x.field || '未分類', x.topic, `${y} ${kind} ${x.q}`];
+        return [x[dim.k] || '未分類', x.topic, `${y} ${kind} ${x.q}`];
       }))}` : ''}`;
 }
 
@@ -494,7 +496,7 @@ async function itemDialog(subject, key, item) {
       </div>
       <div class="row">${spec.dims.map(d => select(d.k, d.label, d.opts, x[d.k])).join('')}${select('cause', '原因', spec.causes, x.cause)}</div>
       ${spec.wrongField ? select('wrongField', '選んだ誤答の分野（正解と違うときだけ）', spec.dims.find(d => d.k === 'field').opts, x.wrongField) : ''}
-      ${spec.topic ? `<label>内容<input name="topic" value="${esc(x.topic || '')}" placeholder="例：抗体を産生する細胞"></label>` : ''}
+      ${spec.topic ? `<label>内容<input name="topic" value="${esc(x.topic || '')}" placeholder="例：${esc(spec.topicEx || '抗体を産生する細胞')}"></label>` : ''}
       <label>メモ（任意）<textarea name="note" rows="2">${esc(x.note || '')}</textarea></label>
       <div class="row end">
         ${item ? '<button type="button" class="btn" data-close="del">削除</button>' : ''}

@@ -139,49 +139,56 @@ export function scoreChart(box, { labels, series, max, links = true }) {
   observers.push(ro);
 }
 
-// 間違いの内訳のレーダーチャート（黒一色。数は各軸の名前に添える）。rows: [[名前, 問数, 補足?], …]（3項目以上）
-// 8項目を超えるときは、名前と数を1行にして重ならないようにする
-// 0問は内側の小さな多角形の上。中心の一点に集めると形が線につぶれるため
+// 間違いの内訳（黒一色）。rows: [{ name, v(長さ), num, unit, sub(小さい補足), faded }]、base は全体の値（目安の線。なければ null）
+
+// 横棒：順位を比べる
+export function barsHtml(rows, base) {
+  const max = Math.max(base || 0, ...rows.map(r => r.v)) || 1;
+  const pos = v => `${((v / max) * 100).toFixed(1)}%`;
+  return `<div class="kt-bars">${rows.map(r => `<div class="kt-bar${r.faded ? ' faded' : ''}">
+    <span>${esc(r.name)}</span>
+    <span class="tr"><i style="width:${pos(r.v)}"></i>${base == null ? '' : `<u style="left:${pos(base)}"></u>`}</span>
+    <b>${r.num}<small>${r.unit}</small></b>${base == null ? '' : `<em>${esc(r.sub)}</em>`}</div>`).join('')}</div>`;
+}
+
+// レーダーチャート：決まった5〜8項目のバランスを見る。全体の値は点線の多角形
+// 値0は内側の小さな多角形の上。中心の一点に集めると形が線につぶれるため
 // 寸法が決まっているので、閉じた details の中でも描ける（描き直さない）
-export function radarSvg(rows) {
+export function radarSvg(rows, base) {
   const W = 360, R = 72, R0 = 14, PAD = 6;
   const n = rows.length;
-  const one = n > 8, noted = rows.some(r => r[2]);
-  const H = (one ? 16 : 38) + (noted ? 13 : 0); // 名前・数・補足の高さ
-  const max = Math.max(1, ...rows.map(r => r[1]));
+  const H = rows.some(r => r.sub) ? 51 : 38; // 名前・数・補足の高さ
+  const max = Math.max(base || 0, ...rows.map(r => r.v)) || 1;
   const ang = i => (i / n) * 2 * Math.PI - Math.PI / 2;
-  const sins = rows.map((r, i) => Math.sin(ang(i)));
-  const cx = W / 2, cy = 0;
-  const at = (i, d) => [cx + Math.cos(ang(i)) * d, cy + Math.sin(ang(i)) * d];
+  const at = (i, d) => [(W / 2) + Math.cos(ang(i)) * d, Math.sin(ang(i)) * d];
   const f = v => v.toFixed(1);
   const rad = v => R0 + ((R - R0) * v) / max;
-  const poly = d => rows.map((r, i) => at(i, d(r, i)).map(f).join(',')).join(' ');
-  // 目盛りは外枠と0の枠の2つだけ
-  const frame = (d, o) => `<polygon points="${poly(() => d)}" fill="none" stroke="var(--ink)" stroke-opacity="${o}" stroke-linejoin="round"/>`;
-  let g = frame(R, .24) + frame(R0, .14);
+  const poly = d => rows.map((r, i) => at(i, d(r)).map(f).join(',')).join(' ');
+  const line = (d, extra) => `<polygon points="${poly(d)}" fill="none" stroke="var(--ink)" stroke-linejoin="round" ${extra}/>`;
+  let g = line(() => R, 'stroke-opacity=".24"') + line(() => R0, 'stroke-opacity=".14"');
   rows.forEach((r, i) => {
     const [x1, y1] = at(i, R0), [x2, y2] = at(i, R);
     g += `<line x1="${f(x1)}" y1="${f(y1)}" x2="${f(x2)}" y2="${f(y2)}" stroke="var(--ink)" stroke-opacity=".14"/>`;
   });
-  g += `<polygon points="${poly(r => rad(r[1]))}" fill="var(--ink)" fill-opacity=".07" stroke="var(--ink)" stroke-width="1.5" stroke-linejoin="round"/>`;
+  g += `<polygon points="${poly(r => rad(r.v))}" fill="var(--ink)" fill-opacity=".07" stroke="var(--ink)" stroke-width="1.5" stroke-linejoin="round"/>`;
+  if (base != null) g += line(() => rad(base), 'stroke-opacity=".6" stroke-dasharray="3 3"');
   // 上の軸は枠の上、下の軸は枠の下、横の軸は高さの中ほどにそろえる
   let lo = -R, hi = R;
-  rows.forEach(([name, v, note], i) => {
-    if (v) {
-      const [px, py] = at(i, rad(v));
+  rows.forEach((r, i) => {
+    if (r.v) {
+      const [px, py] = at(i, rad(r.v));
       g += `<circle cx="${f(px)}" cy="${f(py)}" r="3" fill="var(--ink)"/>`;
     }
-    const c = Math.cos(ang(i)), s = sins[i];
-    const [lx, ly] = at(i, R + (one ? 10 : 12));
+    const c = Math.cos(ang(i)), s = Math.sin(ang(i));
+    const [lx, ly] = at(i, R + 12);
     const anchor = c > 0.3 ? 'start' : c < -0.3 ? 'end' : 'middle';
     const top = s < -0.9 ? ly - H + 2 : s > 0.9 ? ly : ly - H / 2;
     lo = Math.min(lo, top); hi = Math.max(hi, top + H);
-    const sm = y => (note ? `<text x="${f(lx)}" y="${f(top + y)}" class="sm">${esc(note)}</text>` : '');
-    g += `<g${v ? '' : ' opacity=".4"'} text-anchor="${anchor}">` + (one
-      ? `<text x="${f(lx)}" y="${f(top + 12)}" class="nm">${esc(name)}<tspan class="num" dx="4">${v}</tspan></text>${sm(25)}</g>`
-      : `<text x="${f(lx)}" y="${f(top + 11)}" class="nm">${esc(name)}</text>
-      <text x="${f(lx)}" y="${f(top + 35)}" class="val">${v}<tspan class="unit" dx="1.5">問</tspan></text>${sm(48)}</g>`);
+    g += `<g${r.faded ? ' opacity=".4"' : ''} text-anchor="${anchor}">
+      <text x="${f(lx)}" y="${f(top + 11)}" class="nm">${esc(r.name)}</text>
+      <text x="${f(lx)}" y="${f(top + 35)}" class="val">${r.num}<tspan class="unit" dx="1.5">${r.unit}</tspan></text>
+      ${r.sub ? `<text x="${f(lx)}" y="${f(top + 48)}" class="sm">${esc(r.sub)}</text>` : ''}</g>`;
   });
-  const label = rows.map(([name, v, note]) => `${name} ${v}問${note ? `（${note}）` : ''}`).join('、');
+  const label = rows.map(r => `${r.name} ${r.num}${r.unit}${r.sub ? `（${r.sub}）` : ''}`).join('、');
   return `<svg class="kt-radar" viewBox="0 ${f(lo - PAD)} ${W} ${f(hi - lo + PAD * 2)}" role="img" aria-label="${esc(label)}">${g}</svg>`;
 }

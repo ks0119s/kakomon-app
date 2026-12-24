@@ -643,16 +643,18 @@ a.fchip { text-decoration: none; }
 .kt-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: 8px 32px; align-items: start; }
 .kt-total { font-weight: 700; }
 .kt-rest { text-align: center; }
-.kt-pair { display: flex; justify-content: center; gap: 56px; padding: 12px 0; }
-.kt-pair p { margin: 0; text-align: center; font-size: 13px; font-weight: 600; }
-.kt-pair b { display: block; font: 700 30px var(--num); }
-.kt-pair small { font-size: 12px; margin-left: 1px; }
-.kt-pair p > small { display: block; font-weight: 400; }
+.kt-bar { display: grid; grid-template-columns: 8.6em minmax(0, 1fr) 3em 4.2em; gap: 8px; align-items: center; min-height: 30px; font-size: 13px; font-variant-numeric: tabular-nums; }
+.kt-bar .tr { position: relative; height: 14px; }
+.kt-bar i { position: absolute; left: 0; top: 4px; height: 6px; background: var(--ink); border-radius: 0 3px 3px 0; }
+.kt-bar u { position: absolute; top: 0; bottom: 0; width: 1px; background: var(--ink); opacity: .45; }
+.kt-bar b { text-align: right; font: 700 15px var(--num); }
+.kt-bar b small { font-size: 11px; margin-left: 1px; }
+.kt-bar em { font: 600 11px var(--num); font-style: normal; opacity: .7; }
+.kt-bar.faded { opacity: .4; }
 .kt-radar { display: block; width: 100%; max-width: 420px; height: auto; margin: 0 auto; font-variant-numeric: tabular-nums; }
 .kt-radar .nm { fill: var(--ink); font-size: 11.5px; font-weight: 600; }
 .kt-radar .val { fill: var(--ink); font: 700 23px var(--num); }
 .kt-radar .unit { font-size: 11px; font-weight: 600; }
-.kt-radar .num { font: 700 14px var(--num); }
 .kt-radar .sm { fill: var(--ink); fill-opacity: .7; font: 600 10px var(--num); }
 .kt-parts { margin: 12px 0 0; font-size: 14px; }
 .kt-score { margin: 0; font-family: var(--num); }

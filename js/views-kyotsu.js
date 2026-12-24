@@ -3,7 +3,7 @@
 import { S, uploadBytes, uploadText, fileAt, getBytes, refresh } from './core.js';
 import { esc, toast, dialog, confirmBox, baseName, kb, saveBytes, uid, today, md, copyToast } from './ui.js';
 import { href } from './routes.js';
-import { scoreChart, radarSvg } from './charts.js';
+import { scoreChart, radarSvg, barsHtml } from './charts.js';
 import {
   KT_SUBJECTS, KINDS, ROLES, KT_FULL, ktKey, ktPath, parseKtName, ktFiles, itemsOf, ktYears, countBy, partRows, circled,
   liveTries, scoreOf, grade, numbersOf, applyTry, removeTry, scoredExams, statsOf, splitClassReply, applyClass, rateStats, KT_DIR,
@@ -77,15 +77,27 @@ const table = (head, rows, numCols = []) => `<table class="kt-tbl">
   <thead><tr>${head.map((h, i) => `<th${numCols.includes(i) ? ' class="n"' : ''}>${esc(h)}</th>`).join('')}</tr></thead>
   <tbody>${rows.map(r => `<tr>${r.map((c, i) => `<td${numCols.includes(i) ? ' class="n"' : ''}>${esc(c)}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
 
-// 内訳の図。軸は決まった一覧。一覧にない値と未入力は、図の下に数だけ書く
-// 2項目（型）は多角形にならないので、数を並べる
-// note があれば、項目ごとの補足（出題数と率）を小さく添える
-function breakdown(items, k, opts, note) {
+// 内訳の図。項目は決まった一覧。一覧にない値と未入力は、図の下に数だけ書く
+// rate があれば長さは率（間違い÷出題）、なければ間違いの数
+// balance（分野・時代など）で5〜8項目ならレーダーチャート、ほかは多い順の横棒
+function breakdown(items, k, opts, { rate, balance } = {}) {
   const counts = countBy(items, k, opts);
-  const main = counts.slice(0, opts.length).map(([name, n]) => [name, n, note ? note(name) : '']);
+  const rows = counts.slice(0, opts.length).map(([name, all]) => {
+    if (!rate) return { name, v: all, num: all, unit: '問', sub: '', faded: !all };
+    const c = rate.by[k].get(name) || { n: 0, miss: 0 };
+    if (!c.n) return { name, v: 0, num: '—', unit: '', sub: '出題なし', faded: true, few: true, miss: 0 };
+    const v = c.miss / c.n;
+    return { name, v, num: Math.round(v * 100), unit: '%', sub: `${c.miss}/${c.n}問${all === c.miss ? '' : `・全${all}`}`, few: c.n < 5, miss: c.miss };
+  });
+  const base = rate ? rate.miss / rate.n : null;
   const rest = counts.slice(opts.length).map(([name, n]) => `${name} ${n}問`).join('、');
-  const fig = main.length > 2 ? radarSvg(main)
-    : `<div class="kt-pair">${main.map(([name, n, s]) => `<p>${esc(name)}<b>${n}<small>問</small></b>${s ? `<small>${esc(s)}</small>` : ''}</p>`).join('')}</div>`;
+  let fig;
+  if (balance && rows.length >= 5 && rows.length <= 8) fig = radarSvg(rows, base);
+  else {
+    // 横棒は、出題が少ない項目（率がぶれる）を薄くして下に置く
+    const sorted = [...rows].sort((a, b) => (a.few || 0) - (b.few || 0) || b.v - a.v || (b.miss || 0) - (a.miss || 0));
+    fig = barsHtml(sorted.map(r => ({ ...r, faded: r.faded || r.few })), base);
+  }
   return fig + (rest ? `<p class="muted kt-rest">ほかに ${esc(rest)}</p>` : '');
 }
 
@@ -104,12 +116,8 @@ function analysis(subject) {
   const blocks = [['回ごと', table(['回', '間違い', '得点'], byExam, [1, 2])]];
   const rate = rateStats(data(), subject);
   const pct = c => (c?.n ? `${Math.round((c.miss / c.n) * 100)}%` : '');
-  // 全問の分類がある回があれば、項目名の下に出題数と率を添える
-  const sub = k => (rate.exams ? name => {
-    const c = rate.by[k].get(name);
-    return c?.n ? `出題${c.n}・${pct(c)}` : '出題0';
-  } : null);
-  for (const d of spec.dims) blocks.push([`${d.label}別`, breakdown(items, d.k, d.opts, sub(d.k))]);
+  // 全問の分類がある回があれば、分野などは率で比べる
+  for (const d of spec.dims) blocks.push([`${d.label}別`, breakdown(items, d.k, d.opts, { rate: rate.exams ? rate : null, balance: true })]);
   if (items.some(x => x.cause)) blocks.push(['原因別', breakdown(items, 'cause', spec.causes)]);
   if (spec.wrongField) {
     const wrong = items.filter(x => x.wrongField);
@@ -120,7 +128,7 @@ function analysis(subject) {
   const rank = x => (dim.opts.indexOf(x[dim.k]) + 1) || 99;
   const part = rate.exams && rate.exams < exams.length;
   return `<p class="kt-total">間違い ${items.length}問（${exams.length}回分${rate.exams && !part ? `・全${rate.n}問の${pct(rate)}` : ''}）</p>
-    ${rate.exams ? `<p class="muted">率は、出題された問題のうち間違えた割合です。${part ? `出題と率は、全問の分類がある${rate.exams}回分で数えています（全体は${pct(rate)}）。` : '全体より高い項目が弱点の目安です。'}出題が少ない項目の率は参考程度です。</p>` : ''}
+    ${rate.exams ? `<p class="muted">率は、出題された問題のうち間違えた割合です。点線と縦の線は全体の率で、それを超える項目が弱点の目安です。${part ? `率は、全問の分類がある${rate.exams}回分で数えています（全体は${pct(rate)}）。` : ''}薄い横棒は出題が5問未満なので、参考程度です。</p>` : ''}
     <div class="kt-grid">${blocks.map(([t, h]) => `<div><h3>${t}</h3>${h}</div>`).join('')}</div>
     ${topics.length ? `<h3>間違えた内容</h3>${table([dim.label, '内容', '回・番号'],
       [...topics].sort((a, b) => rank(a) - rank(b)).map(x => {

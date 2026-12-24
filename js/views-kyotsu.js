@@ -24,19 +24,16 @@ export function ktView(el, arg) {
 }
 
 // ---------- 推移のグラフ ----------
-const legend = '<p class="kt-legend"><span><i class="ln"></i>●本試</span><span><i class="ln dash"></i>○追試</span></p>';
+const legend = '<p class="kt-legend"><span>●本試</span><span>○追試</span></p>';
 
+// 年度順：本試と追試を1本の線にまとめ、同じ年度は本試→追試の順。得点のある回だけを並べる
 function byYear(subject, links) {
-  const years = ktYears(subject, files(), data()).reverse();
-  const got = new Map(scoredExams(data(), subject).map(x => [x.key, x.score]));
-  const series = KINDS.map((kind, k) => ({
-    dash: k === 1,
-    pts: years.map(y => {
-      const sc = got.get(ktKey(subject, y, kind));
-      return sc == null ? null : { y: sc, hollow: k === 1, tip: `${y}年${kind} ${sc}点`, href: links ? ktHref(subject, y, kind) : '' };
-    }),
-  }));
-  return { labels: years.map(String), series, max: KT_FULL[subject], links };
+  const list = scoredExams(data(), subject).sort((a, b) => a.year - b.year || KINDS.indexOf(a.kind) - KINDS.indexOf(b.kind));
+  return {
+    labels: list.map(x => `'${String(x.year).slice(2)}${x.kind[0]}`),
+    series: [{ pts: list.map(x => ({ y: x.score, hollow: x.kind === '追試', tip: `${x.year}年${x.kind} ${x.score}点`, href: links ? ktHref(subject, x.year, x.kind) : '' })) }],
+    max: KT_FULL[subject], links,
+  };
 }
 
 // 解いた順：採点は1回ずつ。手で入れた点は入れた日があるものだけ
@@ -178,7 +175,7 @@ function subjectView(el, subject) {
         <div class="kt-switch" role="group" aria-label="並べ方">${[['year', '年度順'], ['time', '解いた順']].map(([v, t]) =>
           `<button type="button" data-mode="${v}" aria-pressed="${trendMode === v}">${t}</button>`).join('')}</div>
       </div>
-      ${trendMode === 'year' ? legend : '<p class="kt-legend"><span>●本試</span><span>○追試</span></p>'}
+      ${legend}
       <div class="chart kt-chart" id="trend"></div>
     </section>
     <section>

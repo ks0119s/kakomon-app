@@ -262,6 +262,37 @@ function settle(data, examKey, key, now) {
 }
 
 // ---------- Claude に作ってもらった分類 ----------
+// 全問の分類：exams[回].tags = {番号: "中世/ヨーロッパ/文化史"}（値は dims の順）。出題数と落とす率のもと
+const tagOf = (spec, c) => {
+  const v = spec.dims.map(d => (d.opts.includes(c?.[d.k]) ? c[d.k] : ''));
+  return v.every(Boolean) ? v.join('/') : '';
+};
+export const isTagged = e => !!e?.tags && !!e.total && Object.keys(e.tags).length >= e.total;
+
+// 分類がそろった回だけで、項目ごとの出題数と間違いを数える。間違えた問題は「間違えた問題」の分類を優先する
+export function rateStats(data, subject) {
+  const spec = KT_SUBJECTS[subject];
+  const by = Object.fromEntries(spec.dims.map(d => [d.k, new Map()]));
+  let exams = 0, n = 0, miss = 0;
+  for (const [key, e] of Object.entries(data.exams)) {
+    if (!key.startsWith(subject + '|') || !isTagged(e)) continue;
+    exams++;
+    for (const [q, tag] of Object.entries(e.tags)) {
+      const vals = String(tag).split('/');
+      const it = data.items[`${key}|${q}`];
+      const bad = !!it && !it.deleted;
+      n++; if (bad) miss++;
+      spec.dims.forEach((d, i) => {
+        const v = (bad && it[d.k]) || vals[i];
+        const c = by[d.k].get(v) || { n: 0, miss: 0 };
+        c.n++; if (bad) c.miss++;
+        by[d.k].set(v, c);
+      });
+    }
+  }
+  return { exams, n, miss, by };
+}
+
 // API の返事を「解説」と「分類（===分類=== の後の JSON 配列）」に分ける。分類が読めなければ list は null
 export function splitClassReply(text) {
   const [body, ...rest] = String(text).split(/^[ \t]*===分類===[ \t]*$/m);
@@ -279,6 +310,16 @@ export function applyClass(data, examKey, list, now = Date.now()) {
   const spec = KT_SUBJECTS[examKey.split('|')[0]];
   const fields = spec.dims.find(d => d.k === 'field').opts;
   let n = 0;
+  const e = data.exams[examKey];
+  if (e && !isTagged(e)) {
+    const from = e.first || 1, to = from + (e.total || 0) - 1;
+    const tags = {};
+    for (const c of list) {
+      const q = +c?.q, t = tagOf(spec, c);
+      if (t && Number.isInteger(q) && q >= from && q <= to) tags[q] = t;
+    }
+    if (Object.keys(tags).length) data.exams[examKey] = { ...e, tags: { ...tags, ...e.tags }, updatedAt: now };
+  }
   for (const c of list) {
     const id = `${examKey}|${+c?.q}`;
     const it = data.items[id];

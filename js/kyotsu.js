@@ -16,7 +16,8 @@ const CHEM_CAUSES = ['知識の取り違え', '条件の読み落とし', '立�
 
 export const KT_SUBJECTS = {
   世界史: {
-    color: 'var(--kt)', qLabel: '問', topic: false, wrongField: true,
+    color: 'var(--kt)', qLabel: '問', topic: true, wrongField: true,
+    topicNote: '正解の選択肢と選んだ誤答の両方を見て、何を取り違えたかが分かる具体的な用語で書く（例：シトー修道会の開墾、ポーランドの戦間期と冷戦期）。「中世の文化」のような広い書き方はしない。', topicEx: 'シトー修道会の開墾',
     causes: ['知識の取り違え', '時期のずれ', '条件の読み落とし'],
     dims: [
       { k: 'era', label: '時代', opts: ['古代', '中世', '近世', '近現代', '現代', '複数時代'] },

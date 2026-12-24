@@ -640,14 +640,18 @@ a.fchip { text-decoration: none; }
 .kt-years td a:hover { background: var(--surface-2); }
 .kt-years td b { font-size: 19px; font-family: var(--num); }
 .kt-none { color: var(--ink-2); }
-.kt-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); gap: 8px 32px; align-items: start; }
+.kt-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: 8px 32px; align-items: start; }
 .kt-total { font-weight: 700; }
-.kt-grid > div:has(.kt-radar) { grid-column: 1 / -1; text-align: center; }
-.kt-grid > div:has(.kt-radar) h3 { text-align: left; }
+.kt-rest { text-align: center; }
+.kt-pair { display: flex; justify-content: center; gap: 56px; padding: 12px 0; }
+.kt-pair p { margin: 0; text-align: center; font-size: 13px; font-weight: 600; }
+.kt-pair b { display: block; font: 700 30px var(--num); }
+.kt-pair small { font-size: 12px; margin-left: 1px; }
 .kt-radar { display: block; width: 100%; max-width: 420px; height: auto; margin: 0 auto; font-variant-numeric: tabular-nums; }
 .kt-radar .nm { fill: var(--ink); font-size: 11.5px; font-weight: 600; }
 .kt-radar .val { fill: var(--ink); font: 700 23px var(--num); }
 .kt-radar .unit { font-size: 11px; font-weight: 600; }
+.kt-radar .num { font: 700 14px var(--num); }
 .kt-parts { margin: 12px 0 0; font-size: 14px; }
 .kt-score { margin: 0; font-family: var(--num); }
 .kt-score b { font-size: 46px; line-height: 1.1; }

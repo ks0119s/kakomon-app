@@ -1,4 +1,4 @@
-// グラフ（得点率の推移・分野別の結果・間違いの原因）。実寸で描き、幅が変われば描き直す
+// グラフ（得点率の推移・分野別の結果・間違いの内訳）。実寸で描き、幅が変われば描き直す
 import { esc } from './ui.js';
 
 const observers = [];
@@ -139,12 +139,14 @@ export function scoreChart(box, { labels, series, max, links = true }) {
   observers.push(ro);
 }
 
-// 間違いの原因のレーダーチャート（黒一色。数は各軸の名前の下に書く）。rows: [[名前, 問数], …]（3項目以上）
+// 間違いの内訳のレーダーチャート（黒一色。数は各軸の名前に添える）。rows: [[名前, 問数], …]（3項目以上）
+// 8項目を超えるときは、名前と数を1行にして重ならないようにする
 // 0問は内側の小さな多角形の上。中心の一点に集めると形が線につぶれるため
 // 寸法が決まっているので、閉じた details の中でも描ける（描き直さない）
 export function radarSvg(rows) {
   const W = 360, R = 72, R0 = 14, PAD = 6;
   const n = rows.length;
+  const one = n > 8, H = one ? 16 : 38; // 名前と数の高さ
   const max = Math.max(1, ...rows.map(r => r[1]));
   const ang = i => (i / n) * 2 * Math.PI - Math.PI / 2;
   const sins = rows.map((r, i) => Math.sin(ang(i)));
@@ -161,7 +163,7 @@ export function radarSvg(rows) {
     g += `<line x1="${f(x1)}" y1="${f(y1)}" x2="${f(x2)}" y2="${f(y2)}" stroke="var(--ink)" stroke-opacity=".14"/>`;
   });
   g += `<polygon points="${poly(r => rad(r[1]))}" fill="var(--ink)" fill-opacity=".07" stroke="var(--ink)" stroke-width="1.5" stroke-linejoin="round"/>`;
-  // 名前と数（2行で高さ38）。上の軸は円の上、下の軸は円の下、横の軸は高さの中ほどにそろえる
+  // 上の軸は枠の上、下の軸は枠の下、横の軸は高さの中ほどにそろえる
   let lo = -R, hi = R;
   rows.forEach(([name, v], i) => {
     if (v) {
@@ -169,13 +171,14 @@ export function radarSvg(rows) {
       g += `<circle cx="${f(px)}" cy="${f(py)}" r="3" fill="var(--ink)"/>`;
     }
     const c = Math.cos(ang(i)), s = sins[i];
-    const [lx, ly] = at(i, R + 12);
+    const [lx, ly] = at(i, R + (one ? 10 : 12));
     const anchor = c > 0.3 ? 'start' : c < -0.3 ? 'end' : 'middle';
-    const top = s < -0.9 ? ly - 36 : s > 0.9 ? ly : ly - 19;
-    lo = Math.min(lo, top); hi = Math.max(hi, top + 38);
-    g += `<g${v ? '' : ' opacity=".4"'} text-anchor="${anchor}">
-      <text x="${f(lx)}" y="${f(top + 11)}" class="nm">${esc(name)}</text>
-      <text x="${f(lx)}" y="${f(top + 35)}" class="val">${v}<tspan class="unit" dx="1.5">問</tspan></text></g>`;
+    const top = s < -0.9 ? ly - H + 2 : s > 0.9 ? ly : ly - H / 2;
+    lo = Math.min(lo, top); hi = Math.max(hi, top + H);
+    g += `<g${v ? '' : ' opacity=".4"'} text-anchor="${anchor}">` + (one
+      ? `<text x="${f(lx)}" y="${f(top + 12)}" class="nm">${esc(name)}<tspan class="num" dx="4">${v}</tspan></text></g>`
+      : `<text x="${f(lx)}" y="${f(top + 11)}" class="nm">${esc(name)}</text>
+      <text x="${f(lx)}" y="${f(top + 35)}" class="val">${v}<tspan class="unit" dx="1.5">問</tspan></text></g>`);
   });
   const label = rows.map(([name, v]) => `${name} ${v}問`).join('、');
   return `<svg class="kt-radar" viewBox="0 ${f(lo - PAD)} ${W} ${f(hi - lo + PAD * 2)}" role="img" aria-label="${esc(label)}">${g}</svg>`;

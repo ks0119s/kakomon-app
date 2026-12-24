@@ -77,6 +77,17 @@ const table = (head, rows, numCols = []) => `<table class="kt-tbl">
   <thead><tr>${head.map((h, i) => `<th${numCols.includes(i) ? ' class="n"' : ''}>${esc(h)}</th>`).join('')}</tr></thead>
   <tbody>${rows.map(r => `<tr>${r.map((c, i) => `<td${numCols.includes(i) ? ' class="n"' : ''}>${esc(c)}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
 
+// 内訳の図。軸は決まった一覧。一覧にない値と未入力は、図の下に数だけ書く
+// 2項目（型）は多角形にならないので、数を並べる
+function breakdown(items, k, opts) {
+  const counts = countBy(items, k, opts);
+  const main = counts.slice(0, opts.length);
+  const rest = counts.slice(opts.length).map(([name, n]) => `${name} ${n}問`).join('、');
+  const fig = main.length > 2 ? radarSvg(main)
+    : `<div class="kt-pair">${main.map(([name, n]) => `<p>${esc(name)}<b>${n}<small>問</small></b></p>`).join('')}</div>`;
+  return fig + (rest ? `<p class="muted kt-rest">ほかに ${esc(rest)}</p>` : '');
+}
+
 function analysis(subject) {
   const spec = KT_SUBJECTS[subject];
   const items = itemsOf(data(), subject);
@@ -90,16 +101,11 @@ function analysis(subject) {
     return [`${y} ${kind}`, m.total ? `${n}/${m.total}` : String(n), sc != null ? `${sc}点` : ''];
   });
   const blocks = [['回ごと', table(['回', '間違い', '得点'], byExam, [1, 2])]];
-  for (const d of spec.dims) blocks.push([`${d.label}別`, table([d.label, '問'], countBy(items, d.k, d.opts), [1])]);
-  if (items.some(x => x.cause)) {
-    // 軸は原因の一覧。一覧にない値と未入力は、図の下に数だけ書く
-    const counts = countBy(items, 'cause', spec.causes);
-    const rest = counts.slice(spec.causes.length).map(([name, n]) => `${name} ${n}問`).join('、');
-    blocks.push(['原因別', radarSvg(counts.slice(0, spec.causes.length)) + (rest ? `<p class="muted">ほかに ${esc(rest)}</p>` : '')]);
-  }
+  for (const d of spec.dims) blocks.push([`${d.label}別`, breakdown(items, d.k, d.opts)]);
+  if (items.some(x => x.cause)) blocks.push(['原因別', breakdown(items, 'cause', spec.causes)]);
   if (spec.wrongField) {
     const wrong = items.filter(x => x.wrongField);
-    if (wrong.length) blocks.push(['誤答の分野が正解と違った', table(['選んだ誤答の分野', '問'], countBy(wrong, 'wrongField'), [1])]);
+    if (wrong.length) blocks.push(['誤答の分野が正解と違った', breakdown(wrong, 'wrongField', spec.dims.find(d => d.k === 'field').opts)]);
   }
   const topics = spec.topic ? items.filter(x => x.topic) : [];
   const dim = spec.dims[0]; // 世界史は時代、生物基礎・化学基礎は分野の順に並べる

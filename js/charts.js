@@ -1,4 +1,4 @@
-// グラフ（得点率の推移・分野別の結果）。実寸で描き、幅が変われば描き直す
+// グラフ（得点率の推移・分野別の結果・間違いの原因）。実寸で描き、幅が変われば描き直す
 import { esc } from './ui.js';
 
 const observers = [];
@@ -137,4 +137,38 @@ export function scoreChart(box, { labels, series, max, links = true }) {
   const ro = new ResizeObserver(draw);
   ro.observe(box);
   observers.push(ro);
+}
+
+// 間違いの原因のレーダーチャート（黒一色。数は各軸の名前の下に書く）。rows: [[名前, 問数], …]（3項目以上）
+// 寸法が決まっているので、閉じた details の中でも描ける（描き直さない）
+export function radarSvg(rows) {
+  const W = 360, H = 260, R = 72, cx = W / 2;
+  const n = rows.length;
+  const max = Math.max(1, ...rows.map(r => r[1]));
+  const ang = i => (i / n) * 2 * Math.PI - Math.PI / 2;
+  // 上下の端がそろうように中心を決める
+  const sins = rows.map((r, i) => Math.sin(ang(i)));
+  const cy = H / 2 - ((Math.min(...sins) + Math.max(...sins)) / 2) * (R + 14);
+  const at = (i, d) => [cx + Math.cos(ang(i)) * d, cy + Math.sin(ang(i)) * d];
+  const poly = d => rows.map((r, i) => at(i, d(r, i)).map(v => v.toFixed(1)).join(',')).join(' ');
+  let g = '';
+  for (const k of [0.25, 0.5, 0.75, 1]) g += `<polygon points="${poly(() => R * k)}" fill="none" stroke="var(--line-2)"/>`;
+  rows.forEach((r, i) => {
+    const [x, y] = at(i, R);
+    g += `<line x1="${cx}" y1="${cy.toFixed(1)}" x2="${x.toFixed(1)}" y2="${y.toFixed(1)}" stroke="var(--line-2)"/>`;
+  });
+  g += `<polygon points="${poly(r => (R * r[1]) / max)}" fill="var(--ink)" fill-opacity=".1" stroke="var(--ink)" stroke-width="2" stroke-linejoin="round"/>`;
+  rows.forEach(([name, v], i) => {
+    const [px, py] = at(i, (R * v) / max);
+    if (v) g += `<circle cx="${px.toFixed(1)}" cy="${py.toFixed(1)}" r="3.5" fill="var(--ink)"/>`;
+    const c = Math.cos(ang(i)), s = Math.sin(ang(i));
+    const [lx, ly] = at(i, R + 10);
+    const anchor = c > 0.3 ? 'start' : c < -0.3 ? 'end' : 'middle';
+    // 上の軸は上へ、下の軸は下へ、横の軸は高さの中ほどにそろえる
+    const top = ly - (s < -0.9 ? 24 : s > 0.9 ? -4 : 10);
+    g += `<text x="${lx.toFixed(1)}" y="${(top + 8).toFixed(1)}" text-anchor="${anchor}" class="ax">${esc(name)}</text>
+      <text x="${lx.toFixed(1)}" y="${(top + 25).toFixed(1)}" text-anchor="${anchor}" class="val">${v}問</text>`;
+  });
+  const label = rows.map(([name, v]) => `${name} ${v}問`).join('、');
+  return `<svg class="kt-radar" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(label)}">${g}</svg>`;
 }

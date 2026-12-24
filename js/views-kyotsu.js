@@ -3,7 +3,7 @@
 import { S, uploadBytes, uploadText, fileAt, getBytes, refresh } from './core.js';
 import { esc, toast, dialog, confirmBox, baseName, kb, saveBytes, uid, today, md, copyToast } from './ui.js';
 import { href } from './routes.js';
-import { scoreChart } from './charts.js';
+import { scoreChart, radarSvg } from './charts.js';
 import {
   KT_SUBJECTS, KINDS, ROLES, KT_FULL, ktKey, ktPath, parseKtName, ktFiles, itemsOf, ktYears, countBy, partRows, circled,
   liveTries, scoreOf, grade, numbersOf, applyTry, removeTry, scoredExams, statsOf, splitClassReply, applyClass, KT_DIR,
@@ -91,7 +91,12 @@ function analysis(subject) {
   });
   const blocks = [['回ごと', table(['回', '間違い', '得点'], byExam, [1, 2])]];
   for (const d of spec.dims) blocks.push([`${d.label}別`, table([d.label, '問'], countBy(items, d.k, d.opts), [1])]);
-  if (items.some(x => x.cause)) blocks.push(['原因別', table(['原因', '問'], countBy(items, 'cause', spec.causes), [1])]);
+  if (items.some(x => x.cause)) {
+    // 軸は原因の一覧。一覧にない値と未入力は、図の下に数だけ書く
+    const counts = countBy(items, 'cause', spec.causes);
+    const rest = counts.slice(spec.causes.length).map(([name, n]) => `${name} ${n}問`).join('、');
+    blocks.push(['原因別', radarSvg(counts.slice(0, spec.causes.length)) + (rest ? `<p class="muted">ほかに ${esc(rest)}</p>` : '')]);
+  }
   if (spec.wrongField) {
     const wrong = items.filter(x => x.wrongField);
     if (wrong.length) blocks.push(['誤答の分野が正解と違った', table(['選んだ誤答の分野', '問'], countBy(wrong, 'wrongField'), [1])]);

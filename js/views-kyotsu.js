@@ -6,7 +6,7 @@ import { href } from './routes.js';
 import { scoreChart, radarSvg } from './charts.js';
 import {
   KT_SUBJECTS, KINDS, ROLES, KT_FULL, ktKey, ktPath, parseKtName, ktFiles, itemsOf, ktYears, countBy, partRows, circled,
-  liveTries, scoreOf, grade, numbersOf, applyTry, removeTry, scoredExams, statsOf, splitClassReply, applyClass, KT_DIR,
+  liveTries, scoreOf, grade, numbersOf, applyTry, removeTry, scoredExams, statsOf, splitClassReply, applyClass, rateStats, KT_DIR,
 } from './kyotsu.js';
 import { buildKtJob, ktAsked, ktPrompt, claudeLink } from './claude.js';
 import { submitJob } from './views-claude.js';
@@ -79,12 +79,13 @@ const table = (head, rows, numCols = []) => `<table class="kt-tbl">
 
 // 内訳の図。軸は決まった一覧。一覧にない値と未入力は、図の下に数だけ書く
 // 2項目（型）は多角形にならないので、数を並べる
-function breakdown(items, k, opts) {
+// note があれば、項目ごとの補足（出題数と率）を小さく添える
+function breakdown(items, k, opts, note) {
   const counts = countBy(items, k, opts);
-  const main = counts.slice(0, opts.length);
+  const main = counts.slice(0, opts.length).map(([name, n]) => [name, n, note ? note(name) : '']);
   const rest = counts.slice(opts.length).map(([name, n]) => `${name} ${n}問`).join('、');
   const fig = main.length > 2 ? radarSvg(main)
-    : `<div class="kt-pair">${main.map(([name, n]) => `<p>${esc(name)}<b>${n}<small>問</small></b></p>`).join('')}</div>`;
+    : `<div class="kt-pair">${main.map(([name, n, s]) => `<p>${esc(name)}<b>${n}<small>問</small></b>${s ? `<small>${esc(s)}</small>` : ''}</p>`).join('')}</div>`;
   return fig + (rest ? `<p class="muted kt-rest">ほかに ${esc(rest)}</p>` : '');
 }
 
@@ -101,7 +102,14 @@ function analysis(subject) {
     return [`${y} ${kind}`, m.total ? `${n}/${m.total}` : String(n), sc != null ? `${sc}点` : ''];
   });
   const blocks = [['回ごと', table(['回', '間違い', '得点'], byExam, [1, 2])]];
-  for (const d of spec.dims) blocks.push([`${d.label}別`, breakdown(items, d.k, d.opts)]);
+  const rate = rateStats(data(), subject);
+  const pct = c => (c?.n ? `${Math.round((c.miss / c.n) * 100)}%` : '');
+  // 全問の分類がある回があれば、項目名の下に出題数と率を添える
+  const sub = k => (rate.exams ? name => {
+    const c = rate.by[k].get(name);
+    return c?.n ? `出題${c.n}・${pct(c)}` : '出題0';
+  } : null);
+  for (const d of spec.dims) blocks.push([`${d.label}別`, breakdown(items, d.k, d.opts, sub(d.k))]);
   if (items.some(x => x.cause)) blocks.push(['原因別', breakdown(items, 'cause', spec.causes)]);
   if (spec.wrongField) {
     const wrong = items.filter(x => x.wrongField);
@@ -110,7 +118,9 @@ function analysis(subject) {
   const topics = spec.topic ? items.filter(x => x.topic) : [];
   const dim = spec.dims[0]; // 世界史は時代、生物基礎・化学基礎は分野の順に並べる
   const rank = x => (dim.opts.indexOf(x[dim.k]) + 1) || 99;
-  return `<p class="kt-total">間違い ${items.length}問（${exams.length}回分）</p>
+  const part = rate.exams && rate.exams < exams.length;
+  return `<p class="kt-total">間違い ${items.length}問（${exams.length}回分${rate.exams && !part ? `・全${rate.n}問の${pct(rate)}` : ''}）</p>
+    ${rate.exams ? `<p class="muted">率は、出題された問題のうち間違えた割合です。${part ? `出題と率は、全問の分類がある${rate.exams}回分で数えています（全体は${pct(rate)}）。` : '全体より高い項目が弱点の目安です。'}出題が少ない項目の率は参考程度です。</p>` : ''}
     <div class="kt-grid">${blocks.map(([t, h]) => `<div><h3>${t}</h3>${h}</div>`).join('')}</div>
     ${topics.length ? `<h3>間違えた内容</h3>${table([dim.label, '内容', '回・番号'],
       [...topics].sort((a, b) => rank(a) - rank(b)).map(x => {

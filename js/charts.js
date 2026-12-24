@@ -139,14 +139,15 @@ export function scoreChart(box, { labels, series, max, links = true }) {
   observers.push(ro);
 }
 
-// 間違いの内訳のレーダーチャート（黒一色。数は各軸の名前に添える）。rows: [[名前, 問数], …]（3項目以上）
+// 間違いの内訳のレーダーチャート（黒一色。数は各軸の名前に添える）。rows: [[名前, 問数, 補足?], …]（3項目以上）
 // 8項目を超えるときは、名前と数を1行にして重ならないようにする
 // 0問は内側の小さな多角形の上。中心の一点に集めると形が線につぶれるため
 // 寸法が決まっているので、閉じた details の中でも描ける（描き直さない）
 export function radarSvg(rows) {
   const W = 360, R = 72, R0 = 14, PAD = 6;
   const n = rows.length;
-  const one = n > 8, H = one ? 16 : 38; // 名前と数の高さ
+  const one = n > 8, noted = rows.some(r => r[2]);
+  const H = (one ? 16 : 38) + (noted ? 13 : 0); // 名前・数・補足の高さ
   const max = Math.max(1, ...rows.map(r => r[1]));
   const ang = i => (i / n) * 2 * Math.PI - Math.PI / 2;
   const sins = rows.map((r, i) => Math.sin(ang(i)));
@@ -165,7 +166,7 @@ export function radarSvg(rows) {
   g += `<polygon points="${poly(r => rad(r[1]))}" fill="var(--ink)" fill-opacity=".07" stroke="var(--ink)" stroke-width="1.5" stroke-linejoin="round"/>`;
   // 上の軸は枠の上、下の軸は枠の下、横の軸は高さの中ほどにそろえる
   let lo = -R, hi = R;
-  rows.forEach(([name, v], i) => {
+  rows.forEach(([name, v, note], i) => {
     if (v) {
       const [px, py] = at(i, rad(v));
       g += `<circle cx="${f(px)}" cy="${f(py)}" r="3" fill="var(--ink)"/>`;
@@ -175,11 +176,12 @@ export function radarSvg(rows) {
     const anchor = c > 0.3 ? 'start' : c < -0.3 ? 'end' : 'middle';
     const top = s < -0.9 ? ly - H + 2 : s > 0.9 ? ly : ly - H / 2;
     lo = Math.min(lo, top); hi = Math.max(hi, top + H);
+    const sm = y => (note ? `<text x="${f(lx)}" y="${f(top + y)}" class="sm">${esc(note)}</text>` : '');
     g += `<g${v ? '' : ' opacity=".4"'} text-anchor="${anchor}">` + (one
-      ? `<text x="${f(lx)}" y="${f(top + 12)}" class="nm">${esc(name)}<tspan class="num" dx="4">${v}</tspan></text></g>`
+      ? `<text x="${f(lx)}" y="${f(top + 12)}" class="nm">${esc(name)}<tspan class="num" dx="4">${v}</tspan></text>${sm(25)}</g>`
       : `<text x="${f(lx)}" y="${f(top + 11)}" class="nm">${esc(name)}</text>
-      <text x="${f(lx)}" y="${f(top + 35)}" class="val">${v}<tspan class="unit" dx="1.5">問</tspan></text></g>`);
+      <text x="${f(lx)}" y="${f(top + 35)}" class="val">${v}<tspan class="unit" dx="1.5">問</tspan></text>${sm(48)}</g>`);
   });
-  const label = rows.map(([name, v]) => `${name} ${v}問`).join('、');
+  const label = rows.map(([name, v, note]) => `${name} ${v}問${note ? `（${note}）` : ''}`).join('、');
   return `<svg class="kt-radar" viewBox="0 ${f(lo - PAD)} ${W} ${f(hi - lo + PAD * 2)}" role="img" aria-label="${esc(label)}">${g}</svg>`;
 }

@@ -163,6 +163,7 @@ export function buildSimilarJob({ key, n, sub = '', inputs, card }) {
 
 // ---- 共通テスト：採点結果をもとに、間違えた問題の解説と分類を頼む ----
 const KT_JOB = '解説と分類';
+const SONNET = 'claude-sonnet-5-5'; // 共通テストの解説と分類は、設定に関係なく Sonnet で作る
 export const ktTitle = key => { const [subject, year, kind] = key.split('|'); return `共通テスト ${subject} ${year}年 ${kind}`; };
 
 // Claude に送る文。正解した問題も頼めるように、番号を書き足す空欄の行を最後に付ける
@@ -282,19 +283,30 @@ export function buildKtJob({ key, spec, score, full, wrong, problem, correctPdf 
     `cause（原因）：問題と選んだ誤答から推定して、次から1つ → ${spec.causes.join('／')}。未入力の番号と、推定できないものは空にする。`,
     ...(spec.classNotes || []),
   ];
+  const dims = spec.dims.map(d => d.k);
+  const tagRule = [
+    `全問の分類：正解した問題も含めて、この回のすべての解答番号に ${spec.dims.map(d => d.label).join('・')} を付け、kakomon-data/kyotsu.json の exams["${key}"].tags に入れる（出題のうち何問落としたかを数えるため）。`,
+    `  - 形は {"解答番号": "${spec.dims.map(d => d.opts[0]).join('/')}"}。値は ${dims.join('/')} の順に「/」でつなぎ、名前はこの依頼にある分類の一覧から選ぶ。`,
+    '  - 正解の選択肢が扱う事柄で決める（大問のテーマやリード文では決めない）。誤っているものを選ぶ問題は、正解の誤文が扱う事柄で決める。間違えた問題は items の分類と同じ値にする。',
+    '  - 解説のために問題PDFを読むときに一緒に決め、読み直さない。内容と原因は、正解した問題には付けない。tags が全番号分あれば何もしない。exams のほかの項目は変えない。',
+  ].join('\n');
+  const sonnet = 'この依頼は、解説も分類も Sonnet で行う。Sonnet 以外のモデルで動いているときは、Agent ツールで model: "sonnet" のサブエージェントにこの依頼ファイルのパスを渡し、問題PDFを読むところから記録の書き込みまで任せる（自分では問題PDFを読まない）。自分は、JSON として読めることと番号の抜けを確かめて、コミットとプッシュをする。';
   const job = {
+    model: SONNET,
     type: KT_JOB, key: '', title,
     inputs: [problem, correctPdf].filter(Boolean), outputs: [out],
-    task: `「${title}」の採点結果をもとに、(1) 間違えた問題の解説を出力ファイルに書き、(2) 間違えた問題の分類を kakomon-data/kyotsu.json の記録に入れてください。\n${using}\n${result}`,
+    task: `「${title}」の採点結果をもとに、(1) 間違えた問題の解説を出力ファイルに書き、(2) 間違えた問題の分類と、(3) 全問の分類（tags）を kakomon-data/kyotsu.json の記録に入れてください。\n${using}\n${result}`,
     rules: [
+      sonnet,
       ...explain,
       ...refer,
       '分類は kakomon-data/kyotsu.json に入れる。アプリも同じファイルを書き換えるので、直前に git pull する。',
       `items のキー「${key}|解答番号」の記録だけを直す。記録がない番号と deleted: true の番号は解説だけ書き、記録は足さない・戻さない。`,
       '空の項目だけを埋める。すでに入っている値は本人が直したものかもしれないので変えない。mine・correct・note・tryId などほかの項目は消さない。',
       ...classes,
+      tagRule,
       'cause を入れた記録には "causeGuess": true も付ける（選んだ番号が直されたら原因を消すための内部の印。表示と統計では区別しない）。',
-      '直した記録の updatedAt を今の時刻（ミリ秒）にし、保存後に JSON として読めることを確かめる。',
+      '直した記録（items と exams）の updatedAt を今の時刻（ミリ秒）にし、保存後に JSON として読めることを確かめる。',
       extra,
     ],
     // API で作るときは記録ファイルを直接書けないので、返事の形を決めてアプリが記録に入れる
@@ -302,8 +314,9 @@ export function buildKtJob({ key, spec, score, full, wrong, problem, correctPdf 
     apiRules: [
       ...explain,
       '解説をすべて書いたあとに「===分類===」だけの行を置き、その後に JSON の配列だけを書く（説明やコードの囲みは付けない）。',
-      '配列は間違えた番号ごとに1要素で、{"q": 解答番号の数値, …} の形。入れる項目は次のとおり。',
+      '配列は1つの番号ごとに1要素で、{"q": 解答番号の数値, …} の形。間違えた番号に入れる項目は次のとおり。',
       ...classes,
+      `正解した番号も1つ残らず要素を足し、q と ${dims.join('・')} だけを入れる（出題数を数えるため）。どの番号も、正解の選択肢が扱う事柄で決める。`,
     ],
     wish: '',
     maxTokens: 32000, // 解説が長いので、ほかの依頼より上限を大きくする
@@ -312,7 +325,9 @@ export function buildKtJob({ key, spec, score, full, wrong, problem, correctPdf 
   const only = `「${title}」の依頼の文の「${EXTRA}」にある番号の解説を書いてください。\n${using}\n${result}`;
   return {
     ...job,
-    task: `${only}\n番号がどこにも書かれていなければ、何番かを本人に聞いてください。`, rules: [...explain, ...refer, extra],
+    task: `${only}\n番号がどこにも書かれていなければ、解説は書かずに、次の「全問の分類」だけを行ってください。`,
+    rules: [sonnet, ...explain, ...refer, extra, tagRule, `分類の名前の一覧：\n${spec.dims.map(d => `  - ${d.k}（${d.label}）：${d.opts.join('／')}`).join('\n')}`,
+      'kakomon-data/kyotsu.json はアプリも書き換えるので、直前に git pull する。直した exams の updatedAt を今の時刻（ミリ秒）にし、保存後に JSON として読めることを確かめる。'],
     apiTask: only, apiRules: explain,
   };
 }

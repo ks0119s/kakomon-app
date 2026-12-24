@@ -279,6 +279,7 @@ export function buildKtJob({ key, spec, score, full, wrong, problem, correctPdf 
   const classes = [
     ...spec.dims.map(d => `${d.k}（${d.label}）：次から1つ → ${d.opts.join('／')}`),
     ...(spec.topic ? [`topic（内容）：何を問う問題かを20字以内で書く。${spec.topicNote || ''}`] : []),
+    ...(spec.themes ? [`theme（まとまり）：間違いの種類。次から1つか2つを選び、2つのときは「/」でつなぐ → ${spec.themes.join('、')}。${spec.themeNote || '間違いの核心に近い順に書く。'}`] : []),
     ...(spec.wrongField ? ['wrongField：選んだ誤答の分野が正解の分野（field）と違うときだけ、field の選択肢から1つ。'] : []),
     `cause（原因）：問題と選んだ誤答から推定して、次から1つ → ${spec.causes.join('／')}。未入力の番号と、推定できないものは空にする。`,
     ...(spec.classNotes || []),

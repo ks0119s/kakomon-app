@@ -18,6 +18,8 @@ export const KT_SUBJECTS = {
   世界史: {
     color: 'var(--kt)', qLabel: '問', topic: true, wrongField: true,
     topicNote: '正解の選択肢と選んだ誤答の両方を見て、何を取り違えたかが分かる具体的な用語で書く（例：シトー修道会の開墾、ポーランドの戦間期と冷戦期）。「中世の文化」のような広い書き方はしない。', topicEx: 'シトー修道会の開墾',
+    themes: ['宗教・思想', '美術・学問・文学', '制度・税・土地', '交易・産業・技術', '条約・戦争・外交', '王朝・君主の業績', '革命・独立・民族運動', '地図・位置', '年代の順番'],
+    themeNote: '1つ目は「宗教・思想」（宗派・修道会・儒学・哲学）「美術・学問・文学」（建築・科学・学校・文字）「制度・税・土地」「交易・産業・技術」（貨幣・農業・人の移動も）「条約・戦争・外交」「王朝・君主の業績」（都・版図も）「革命・独立・民族運動」から、正解の選択肢の事柄で選ぶ。2つ目は、場所が分かるかで決まる問題なら「地図・位置」、時期や前後関係で決まる問題（cause が時期のずれのもの）なら「年代の順番」。どちらでもなければ1つだけ。',
     causes: ['知識の取り違え', '時期のずれ', '条件の読み落とし'],
     dims: [
       { k: 'era', label: '時代', opts: ['古代', '中世', '近世', '近現代', '現代', '複数時代'] },
@@ -27,10 +29,12 @@ export const KT_SUBJECTS = {
   },
   生物基礎: {
     color: 'var(--kt)', qLabel: '解答番号', topic: true, wrongField: false, causes: SCIENCE_CAUSES,
+    themes: ['用語・特徴', 'しくみ・流れ', '具体例', '数値・計算', 'グラフ・実験'],
     dims: [{ k: 'field', label: '分野', opts: ['細胞と代謝', '遺伝子', '体内環境', '免疫', '植生とバイオーム', '生態系と保全'] }],
   },
   化学基礎: {
     color: 'var(--kt)', qLabel: '解答番号', topic: true, wrongField: false, causes: CHEM_CAUSES,
+    themes: ['用語・性質', '結合・化学式', '量の計算', 'グラフ・実験', '身近な物質'],
     dims: [
       { k: 'field', label: '分野', opts: ['物質の構成', '化学結合', '物質量と化学反応式', '酸と塩基', '酸化還元', '実験・化学と生活'] },
       { k: 'type', label: '型', opts: ['知識', '計算'] },
@@ -284,13 +288,39 @@ export function rateStats(data, subject) {
       n++; if (bad) miss++;
       spec.dims.forEach((d, i) => {
         const v = (bad && it[d.k]) || vals[i];
-        const c = by[d.k].get(v) || { n: 0, miss: 0 };
-        c.n++; if (bad) c.miss++;
+        const c = by[d.k].get(v) || { n: 0, miss: 0, at: new Set() };
+        c.n++; if (bad) { c.miss++; c.at.add(key); }
         by[d.k].set(v, c);
       });
     }
   }
   return { exams, n, miss, by };
+}
+
+export const themesOf = x => String(x?.theme || '').split('/').filter(Boolean);
+
+// 今の弱点。率（出題のうち間違えた割合）が全体より5ポイント以上高い項目を、確かさで弱点と様子見に分ける。
+// 弱点：出題10問以上で、別々の3回以上で間違えた。「複数時代」などは何を直すか決まらないので外す。
+// まとまりは出題数を数えていないので、10問以上あって間違い全体の4分の1以上を占めるものだけを弱点に入れる。
+export const WEAK = { exams: 3, over: 0.05, n: 10, at: 3, share: 0.25 };
+export function weakPoints(data, subject) {
+  const spec = KT_SUBJECTS[subject];
+  const rate = rateStats(data, subject);
+  const weak = [], watch = [];
+  const base = rate.n ? rate.miss / rate.n : 0;
+  for (const d of spec.dims) for (const [name, c] of rate.by[d.k]) {
+    if (/^複数/.test(name) || c.miss < 2 || c.miss / c.n < base + WEAK.over) continue;
+    const row = { kind: d.label, name, rate: c.miss / c.n, miss: c.miss, n: c.n, at: c.at.size, gain: c.miss - c.n * base };
+    (c.n >= WEAK.n && c.at.size >= WEAK.at ? weak : watch).push(row);
+  }
+  for (const l of [weak, watch]) l.sort((a, b) => b.gain - a.gain); // 平均並みに直したとき多く取り返せる順
+  const items = itemsOf(data, subject).filter(x => x.theme);
+  const themes = (spec.themes || []).map(name => {
+    const hit = items.filter(x => themesOf(x).includes(name));
+    return { kind: 'まとまり', name, miss: hit.length, at: new Set(hit.map(x => x.exam)).size, share: items.length ? hit.length / items.length : 0 };
+  }).sort((a, b) => b.miss - a.miss || b.at - a.at);
+  weak.push(...themes.filter(t => t.miss >= WEAK.n && t.at >= WEAK.at && t.share >= WEAK.share));
+  return { ready: rate.exams >= WEAK.exams, exams: rate.exams, base, weak, watch, themes, themeExams: new Set(items.map(x => x.exam)).size };
 }
 
 // API の返事を「解説」と「分類（===分類=== の後の JSON 配列）」に分ける。分類が読めなければ list は null
@@ -329,6 +359,7 @@ export function applyClass(data, examKey, list, now = Date.now()) {
     const fill = (k, v) => { if (!next[k] && v) { next[k] = v; changed = true; return true; } return false; };
     for (const d of spec.dims) fill(d.k, d.opts.includes(c[d.k]) ? c[d.k] : '');
     if (spec.topic) fill('topic', typeof c.topic === 'string' ? c.topic.trim().slice(0, 40) : '');
+    if (spec.themes) fill('theme', [...new Set([].concat(c.theme || []).flatMap(t => String(t).split('/')).map(t => t.trim()))].filter(t => spec.themes.includes(t)).slice(0, 2).join('/'));
     if (spec.wrongField && fields.includes(c.wrongField) && c.wrongField !== next.field) fill('wrongField', c.wrongField);
     if (it.mine && fill('cause', spec.causes.includes(c.cause) ? c.cause : '')) next.causeGuess = true;
     if (changed) { data.items[id] = { ...next, updatedAt: now }; n++; }

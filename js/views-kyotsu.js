@@ -6,7 +6,7 @@ import { href } from './routes.js';
 import { scoreChart, radarSvg, barsHtml } from './charts.js';
 import {
   KT_SUBJECTS, KINDS, ROLES, KT_FULL, ktKey, ktPath, parseKtName, ktFiles, itemsOf, ktYears, countBy, partRows, circled,
-  liveTries, scoreOf, grade, numbersOf, applyTry, removeTry, scoredExams, statsOf, splitClassReply, applyClass, rateStats, KT_DIR,
+  liveTries, scoreOf, grade, numbersOf, applyTry, removeTry, scoredExams, statsOf, splitClassReply, applyClass, rateStats, weakPoints, themesOf, KT_DIR,
 } from './kyotsu.js';
 import { buildKtJob, ktAsked, ktPrompt, claudeLink } from './claude.js';
 import { submitJob } from './views-claude.js';
@@ -101,6 +101,17 @@ function breakdown(items, k, opts, { rate, balance } = {}) {
   return fig + (rest ? `<p class="muted kt-rest">ほかに ${esc(rest)}</p>` : '');
 }
 
+// 今の弱点と様子見（「間違いの分析」のいちばん上）
+function weakHtml(subject, w) {
+  if (!w.ready) return `<h3>今の弱点</h3><p class="muted">全問の分類がある回が3回分たまると出ます（今は${w.exams}回分）。</p>`;
+  const p = v => Math.round(v * 100);
+  const why = r => (r.rate != null ? `${p(r.rate)}%（${r.miss}/${r.n}問・${r.at}回）` : `間違いの${p(r.share)}%（${r.miss}問・${r.at}回）`);
+  const rows = l => table(['項目', '根拠'], l.map(r => [r.name, why(r)]));
+  return `<h3>今の弱点</h3>${w.weak.length ? rows(w.weak) : '<p class="muted">はっきりした弱点は、今はありません。</p>'}
+    ${w.watch.length ? `<h3>様子見</h3>${rows(w.watch)}` : ''}
+    <p class="muted">弱点は、落とす率が全体（${p(w.base)}%）より5ポイント以上高く、出題10問以上・別々の3回以上で間違えた項目です。出題や回数が足りないものは様子見にします。「まとまり」は出題数を数えていないので、10問以上あって間違いの4分の1以上を占めるものだけを出します。</p>`;
+}
+
 function analysis(subject) {
   const spec = KT_SUBJECTS[subject];
   const items = itemsOf(data(), subject);
@@ -119,6 +130,8 @@ function analysis(subject) {
   // 全問の分類がある回があれば、分野などは率で比べる
   for (const d of spec.dims) blocks.push([`${d.label}別`, breakdown(items, d.k, d.opts, { rate: rate.exams ? rate : null, balance: true })]);
   if (items.some(x => x.cause)) blocks.push(['原因別', breakdown(items, 'cause', spec.causes)]);
+  const w = weakPoints(data(), subject);
+  if (w.themeExams) blocks.push(['まとまり別', table(['まとまり', '間違い', '出た回'], w.themes.map(t => [t.name, `${t.miss}問`, `${t.at}/${w.themeExams}回`]), [1, 2])]);
   if (spec.wrongField) {
     const wrong = items.filter(x => x.wrongField);
     if (wrong.length) blocks.push(['誤答の分野が正解と違った', breakdown(wrong, 'wrongField', spec.dims.find(d => d.k === 'field').opts)]);
@@ -128,6 +141,7 @@ function analysis(subject) {
   const rank = x => (dim.opts.indexOf(x[dim.k]) + 1) || 99;
   const part = rate.exams && rate.exams < exams.length;
   return `<p class="kt-total">間違い ${items.length}問（${exams.length}回分${rate.exams && !part ? `・全${rate.n}問の${pct(rate)}` : ''}）</p>
+    ${weakHtml(subject, w)}
     ${rate.exams ? `<p class="muted">率は、出題された問題のうち間違えた割合です。点線と縦の線は全体の率で、それを超える項目が弱点の目安です。${part ? `率は、全問の分類がある${rate.exams}回分で数えています（全体は${pct(rate)}）。` : ''}薄い横棒は出題が5問未満なので、参考程度です。</p>` : ''}
     <div class="kt-grid">${blocks.map(([t, h]) => `<div><h3>${t}</h3>${h}</div>`).join('')}</div>
     ${topics.length ? `<h3>間違えた内容</h3>${table([dim.label, '内容', '回・番号'],
@@ -277,7 +291,7 @@ function askHtml(key, nWrong, asked, hasProblem) {
   if (!hasProblem) return `<div class="ms-ask">${open ? `<div class="row">${open}</div>` : ''}
     <p class="muted">この回の問題PDFがないので、解説は頼めません。上の「問題と正解」から追加してください。</p></div>`;
   const spec = KT_SUBJECTS[key.split('|')[0]];
-  const classNames = [...spec.dims.map(d => d.label), ...(spec.topic ? ['内容'] : []), '原因'].join('・');
+  const classNames = [...spec.dims.map(d => d.label), ...(spec.topic ? ['内容'] : []), ...(spec.themes ? ['まとまり'] : []), '原因'].join('・');
   return `<div class="ms-ask">
     <div class="row">${open}<button type="button" class="btn${asked.explain ? '' : ' primary'}" data-act="ask">${asked.explain ? 'もう一度頼む' : 'Claudeに解説と分類を頼む'}</button></div>
     ${asked.explain ? '' : `<p class="muted">${nWrong ? `間違えた${nWrong}問の解説を作り、${classNames}を「間違えた問題」に入れます。` : ''}${EXTRA_HINT}</p>`}
@@ -369,7 +383,7 @@ function examView(el, subject, year, kind) {
   const draft = k ? drafts()[key] || (tries.length ? null : { a: {}, edit: null }) : null;
   const parts = partRows(meta.parts, items, meta.first || (k ? numbersOf(k)[0] : 1));
   const asked = ktAsked(key, S.cat.requests, S.cat.answers.get(`${KT_DIR}|${subject}|${year}`) || []);
-  const tags = x => spec.dims.map(d => x[d.k]).filter(Boolean).join('／') + (x.topic ? `　${x.topic}` : '') + (x.wrongField ? `（選んだ誤答は${x.wrongField}）` : '');
+  const tags = x => spec.dims.map(d => x[d.k]).filter(Boolean).join('／') + (x.topic ? `　${x.topic}` : '') + (x.theme ? `［${themesOf(x).join('・')}］` : '') + (x.wrongField ? `（選んだ誤答は${x.wrongField}）` : '');
 
   const scoreForm = `<form id="sc" class="form"><div class="row">
       <label>得点<input type="number" inputmode="numeric" name="score" min="0" max="${KT_FULL[subject]}" value="${esc(scoreOf(meta) ?? '')}"></label>
@@ -526,6 +540,7 @@ async function itemDialog(subject, key, item) {
       <div class="row">${spec.dims.map(d => select(d.k, d.label, d.opts, x[d.k])).join('')}${select('cause', '原因', spec.causes, x.cause)}</div>
       ${spec.wrongField ? select('wrongField', '選んだ誤答の分野（正解と違うときだけ）', spec.dims.find(d => d.k === 'field').opts, x.wrongField) : ''}
       ${spec.topic ? `<label>内容<input name="topic" value="${esc(x.topic || '')}" placeholder="例：${esc(spec.topicEx || '抗体を産生する細胞')}"></label>` : ''}
+      ${spec.themes ? `<div class="row">${[0, 1].map(i => select(`theme${i + 1}`, `まとまり${i + 1}`, spec.themes, themesOf(x)[i])).join('')}</div>` : ''}
       <label>メモ（任意）<textarea name="note" rows="2">${esc(x.note || '')}</textarea></label>
       <div class="row end">
         ${item ? '<button type="button" class="btn" data-close="del">削除</button>' : ''}
@@ -546,6 +561,10 @@ async function itemDialog(subject, key, item) {
   }
   const v = Object.fromEntries(res.fd);
   delete v.go;
+  if (spec.themes) {
+    v.theme = [...new Set([v.theme1, v.theme2].filter(Boolean))].join('/');
+    delete v.theme1; delete v.theme2;
+  }
   const q = +v.q;
   const id = `${key}|${q}`;
   const cur = data().items[id];

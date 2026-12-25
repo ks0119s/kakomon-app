@@ -564,39 +564,6 @@ main > section.hub-head { background: none; box-shadow: none; padding: 0; margin
 .sim-more { margin-top: 12px; }
 @media (max-width: 520px) { .sim-a { padding: 10px 12px 10px 10px; gap: 4px 10px; } .sim-score b { font-size: 22px; } }
 
-/* ---- 類題検索モード（ほかの人に配る用・ruidai/） ---- */
-body.share { padding-bottom: 40px; }
-.share .top { justify-content: flex-start; }
-.top-note { font-size: 13px; font-weight: 700; color: var(--ink-2); }
-main > section.share-hero { background: none; box-shadow: none; padding: 0; margin: 6px 0 18px; }
-.share-hero h1 { font-size: clamp(36px, 7vw, 52px); margin-bottom: 8px; }
-.share-hero p { max-width: 60ch; color: var(--ink-2); margin: 0; }
-.share-search { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr); gap: 8px; margin-bottom: 12px; }
-@media (max-width: 700px) { .share-search { grid-template-columns: 1fr 1fr; } .share-search input { grid-column: 1 / -1; } }
-.hits { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
-.hit {
-  display: grid; gap: 4px; padding: 10px 12px 10px 16px; border: 1px solid var(--line); border-radius: 12px; text-decoration: none; color: inherit;
-  position: relative; overflow: hidden;
-}
-.hit::before { content: ""; position: absolute; inset: 0 auto 0 0; width: 4px; background: var(--fc, var(--line-2)); }
-.hit:hover { background: var(--surface-2); }
-.hit-t { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-.hit-t .nando { font-size: 9px; }
-.hit-topic { font-size: 13px; color: var(--ink-2); line-height: 1.5; }
-a.fchip { text-decoration: none; }
-.share-qm .qc { text-decoration: none; justify-content: flex-start; }
-.share-qm .qc.none { background: none; cursor: default; }
-.share-qm .qc .qf { font-size: 11px; }
-@media (max-width: 520px) {
-  .share-qm .qc { justify-content: flex-start; padding: 0 2px 0 8px; }
-  .share-qm .qc .qf { display: block; font-size: 10px; letter-spacing: -.02em; }
-}
-.linkbtn { font: inherit; font-size: inherit; color: var(--ink-2); font-weight: 700; text-decoration: underline; background: none; border: 0; padding: 0; cursor: pointer; }
-.passf { display: grid; gap: 8px; padding: 14px; border-radius: 14px; background: var(--surface-2); }
-.passf p { margin: 0; }
-.pass-row { display: flex; gap: 8px; }
-.pass-row input { flex: 1; }
-
 /* ---- 共通テスト：黒一色でシンプルに ---- */
 :root { --kt: #1a1a1a; }
 @media (prefers-color-scheme: dark) { :root { --kt: #5a5d63; } }

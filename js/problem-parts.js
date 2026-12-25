@@ -1,5 +1,5 @@
 // 問題分析の表示部品（難易度の点・本質・分析ページのタブと中身・類題の一覧・問題文）。
-// 自分用のアプリと、ほかの人に配る類題検索モードの両方で使う（記録・PDF には触らない）
+// 記録・PDF には触らない
 import { esc } from './ui.js';
 import { GitHub } from './gh.js';
 import { splitKey, normalizeField, fieldVar } from './catalog.js';
@@ -239,7 +239,7 @@ export async function hydrate(el, alive = () => true) {
   for (const r of el.querySelectorAll('.rich')) r.innerHTML = renderMarkdown(r.textContent).replace(/^<p>([\s\S]*)<\/p>\s*$/, '$1');
 }
 
-// 問題文（非公開リポジトリから読む。公開データには入れない）
+// 問題文（非公開リポジトリから読む）
 // 一橋大は main、ほかの大学の書き起こしはブランチ ikkyo-math-saibunseki にある
 export const TEXT_BRANCH = 'ikkyo-math-saibunseki';
 const textCache = new Map();

@@ -132,7 +132,7 @@ function essNames(text) {
   return names;
 }
 
-// 大学ごとの data.json・類題カード.json から、アプリで使う形を作る（類題検索モードでも使う）
+// 大学ごとの data.json・類題カード.json から、アプリで使う形を作る
 // sources: [{ univ, subject, data, cards }]
 export function buildAnalysis(sources, names = {}) {
   const a = { byQ: new Map(), byUid: new Map(), all: [], names, groups: [], ver: Date.now() };

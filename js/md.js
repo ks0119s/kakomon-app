@@ -37,7 +37,9 @@ export function renderMarkdown(src) {
   return html.replace(/KKMATH(\d+)KK/g, (_, i) => {
     const m = maths[+i];
     try {
-      return window.katex.renderToString(fixTex(m.tex), { displayMode: m.display, throwOnError: true, strict: 'ignore', output: 'html' });
+      const out = window.katex.renderToString(fixTex(m.tex), { displayMode: m.display, throwOnError: true, strict: 'ignore', output: 'html' });
+      // 長い化学反応式は途中で折り返せず、画面全体が横に広がるので、その式だけを横にスクロールさせる
+      return !m.display && m.tex.length >= 40 ? `<span class="tex-long">${out}</span>` : out;
     } catch { return `<span class="tex-plain">${escHtml(plainTex(m.tex))}</span>`; }
   });
 }

@@ -376,6 +376,8 @@ article.md table { border-collapse: collapse; display: block; overflow-x: auto; 
 article.md th, article.md td { border: 1px solid var(--line-2); padding: 4px 10px; }
 article.md blockquote { margin: 0 0 12px; padding: 4px 14px; border-left: 4px solid var(--line-2); color: var(--ink-2); }
 article.md .katex-display { overflow-x: auto; overflow-y: hidden; padding: 6px 0; }
+.md .tex-long { display: inline-block; max-width: 100%; overflow-x: auto; overflow-y: hidden; vertical-align: bottom; }
+article.md > svg, article.md p > svg, article.md img { max-width: 100%; height: auto; }
 body[data-route=file] { padding-bottom: 80px; }
 
 /* アップロードの保存先 */

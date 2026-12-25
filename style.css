@@ -390,6 +390,8 @@ pre.prompt { white-space: pre-wrap; border-radius: 14px; background: var(--surfa
 li.req { display: grid; gap: 8px; padding: 12px 4px; }
 .req-main { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
 .req-main .t { font-weight: 700; flex: 1 1 auto; }
+.older { border-top: 1px solid var(--line); }
+.older summary { cursor: pointer; font-weight: 700; padding: 14px 4px 2px; }
 .stream { white-space: pre-wrap; border-radius: 12px; background: var(--surface-2); padding: 12px; max-height: 50vh; overflow: auto; font-size: 14px; margin-bottom: 12px; }
 
 /* ---------- ダイアログ・お知らせ ---------- */

@@ -378,6 +378,9 @@ article.md blockquote { margin: 0 0 12px; padding: 4px 14px; border-left: 4px so
 article.md .katex-display { overflow-x: auto; overflow-y: hidden; padding: 6px 0; }
 .md .tex-long { display: inline-block; max-width: 100%; overflow-x: auto; overflow-y: hidden; vertical-align: bottom; }
 article.md > svg, article.md p > svg, article.md img { max-width: 100%; height: auto; }
+/* 再発防止：折り返せないものがあっても画面全体は横に広げない（広がるとスマホの表示が崩れる）。文章の中は指で横にスクロールできる */
+.md { overflow-x: auto; }
+main { overflow-x: clip; }
 body[data-route=file] { padding-bottom: 80px; }
 
 /* アップロードの保存先 */

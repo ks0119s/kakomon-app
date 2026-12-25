@@ -375,8 +375,28 @@ ${steps.map((s, i) => `${i + 1}. ${s}`).join('\n')}
 ${job.rules.length ? `\n## 書き方\n${list(job.rules)}\n` : ''}${job.wish ? `\n## 追加の要望\n${job.wish}\n` : ''}`;
 }
 
-export const requestPath = job =>
-  `${REQ_DIR}/${stamp()}_${safe(job.type)}_${safe(job.title).slice(0, 40)}.md`;
+const requestSuffix = job => `_${safe(job.type)}_${safe(job.title).slice(0, 40)}.md`;
+export const requestPath = job => `${REQ_DIR}/${stamp()}${requestSuffix(job)}`;
+
+// ---- 同じ依頼を2回送らないための照合 ----
+// 作り直すのがふつうの依頼は、未処理のときだけ止める
+const REPEATABLE = ['模試作成', '演習プリント', '分野分類'];
+
+// files は依頼ファイルの一覧（新しい順）。read は本文を返す。
+// 種類・件名・やることが同じ依頼があれば { pending, outputs } を返す（未処理を優先する）
+export async function findSameRequest(job, files, read, exists) {
+  let done = null;
+  for (const f of files.filter(x => x.path.endsWith(requestSuffix(job)))) {
+    const text = (await read(f)).replace(/\r\n/g, '\n');
+    if (!text.includes(job.task)) continue;
+    const m = parseRequest(text);
+    const outputs = m.outputs.filter(exists);
+    if (m['状態'] !== '完了' && !(m.outputs.length && outputs.length === m.outputs.length)) return { pending: true, outputs };
+    // 新しい要望を書いた依頼は、完了済みがあっても別の依頼とみなす
+    if (!done && !REPEATABLE.includes(job.type) && (!job.wish || text.includes(job.wish))) done = { pending: false, outputs };
+  }
+  return done;
+}
 
 export function parseRequest(text) {
   const t = text.replace(/\r\n/g, '\n');

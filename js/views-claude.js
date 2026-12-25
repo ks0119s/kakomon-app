@@ -1,9 +1,9 @@
 // Claude への依頼（依頼ダイアログ・その場で作る API・依頼の画面）
-import { S, getBytes, getText, uploadText, deletePath, limitFor } from './core.js';
+import { S, getBytes, getText, uploadText, deletePath, limitFor, rebuild } from './core.js';
 import { b64FromBytes } from './gh.js';
 import { examTitle, answerType, SUBJECTS, REQ_DIR } from './catalog.js';
 import { esc, toast, dialog, confirmBox, ext, baseName, copyToast, nowText } from './ui.js';
-import { buildAnswerJob, buildExplainJob, buildGradeJob, buildMockJob, buildFreeJob, requestFile, requestPath, parseRequest, claudePrompt, claudeLink, apiSystem, callClaude } from './claude.js';
+import { buildAnswerJob, buildExplainJob, buildGradeJob, buildMockJob, buildFreeJob, requestFile, requestPath, parseRequest, claudePrompt, claudeLink, apiSystem, callClaude, findSameRequest } from './claude.js';
 import { href } from './routes.js';
 
 const MIME = { pdf: 'application/pdf', jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp', gif: 'image/gif' };
@@ -78,13 +78,58 @@ export async function claudeJobDialog({ kind, key, scope = '', n = 0, inputs = [
 }
 
 // 依頼を GitHub に保存する（go = 'api' ならその場で作る）
+let sending = false; // 続けて押しても1件だけ送る
 export async function submitJob(job, go = 'queue') {
   if (go === 'api') return runApi(job);
+  if (sending) return;
+  sending = true;
+  let saved = false;
   try {
+    // 別の端末や Claude が処理した分も見るため、一覧を取り直してから照合する
+    S.files = await S.gh.tree();
+    rebuild();
+    const same = await findSameRequest(job, S.cat.requests, f => getText(f), p => S.cat.paths.has(p));
+    if (same && !(await confirmResend(job, same))) return S.rerender(true); // 取り直した状態を画面に出す
     await uploadText(requestPath(job), requestFile(job), `アプリ: Claudeへの依頼（${job.title}）`);
-    S.rerender(true);
-    await promptDialog('依頼をGitHubに保存しました', job.sentence, job.hint);
+    saved = true;
   } catch (err) { toast('依頼を保存できません：' + err.message); }
+  finally { sending = false; }
+  if (!saved) return;
+  S.rerender(true);
+  await promptDialog('依頼をGitHubに保存しました', job.sentence, job.hint);
+}
+
+// 同じ依頼があるときに確かめる。送るなら true
+async function confirmResend(job, same) {
+  if (same.pending) {
+    const v = await dialog(`<h2>同じ依頼がまだ処理されていません</h2>
+      <p>${esc(job.title)}（${esc(job.type)}）は依頼済みです。Claude に下の文を送ると処理されます。</p>
+      <pre class="prompt">${esc(job.sentence || claudePrompt(S.cfg.repo))}</pre>
+      <div class="row end">
+        <button class="btn" data-close="send">もう1件送る</button>
+        <button class="btn" data-close="prompt">Claudeに送る文を使う</button>
+        <button class="btn primary" data-close="">閉じる</button>
+      </div>`);
+    if (v === 'prompt') await promptDialog('依頼済みです', job.sentence, job.hint);
+    return v === 'send';
+  }
+  let note = '';
+  const v = await dialog(`<h2>この依頼は処理済みです</h2>
+    <p>${esc(job.title)}（${esc(job.type)}）の結果があります。作り直すときは、直してほしい点を書いてください。</p>
+    <div class="form"><label>直してほしい点<textarea name="note" rows="3" placeholder="例：第2問の解説をくわしく／解答番号8の解説も足す"></textarea></label></div>
+    <div class="row end">
+      <button type="button" class="btn" data-close="">キャンセル</button>
+      <button type="button" class="btn" data-close="again" disabled>書いた点を直して再依頼</button>
+      ${same.outputs.length ? '<button type="button" class="btn primary" data-close="open">結果を開く</button>' : ''}
+    </div>`, d => {
+    const t = d.querySelector('[name=note]'), b = d.querySelector('[data-close=again]');
+    t.oninput = () => { note = t.value.trim(); b.disabled = !note; };
+  });
+  if (v === 'open') location.hash = href('file', same.outputs[0]);
+  if (v !== 'again') return false;
+  const before = same.outputs.length ? `前回の結果（${same.outputs.join('、')}）を読んだうえで、` : '';
+  job.wish = [job.wish, `${before}次の点を直す：${note}`].filter(Boolean).join('\n');
+  return true;
 }
 
 async function promptDialog(title, text = claudePrompt(S.cfg.repo), hint = '') {

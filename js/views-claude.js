@@ -1,8 +1,9 @@
 // Claude への依頼（依頼ダイアログ・その場で作る API・依頼の画面）
-import { S, getBytes, getText, uploadText, deletePath, limitFor, rebuild } from './core.js';
+import { S, getBytes, getText, uploadText, limitFor, rebuild } from './core.js';
 import { b64FromBytes } from './gh.js';
 import { examTitle, answerType, SUBJECTS, REQ_DIR } from './catalog.js';
-import { esc, toast, dialog, confirmBox, ext, baseName, copyToast, nowText } from './ui.js';
+import { esc, toast, dialog, confirmBox, ext, baseName, copyToast, nowText, options } from './ui.js';
+import { deleteAfterConfirm } from './files.js';
 import { buildAnswerJob, buildExplainJob, buildGradeJob, buildMockJob, buildFreeJob, requestFile, requestPath, parseRequest, claudePrompt, claudeLink, apiSystem, callClaude, findSameRequest } from './claude.js';
 import { href } from './routes.js';
 
@@ -34,8 +35,8 @@ export async function claudeJobDialog({ kind, key, scope = '', n = 0, inputs = [
     const subs = S.cat.subjectsByUniv.get(univ) || ['英語'];
     body = `<h2>Claudeに予想問題を作ってもらう</h2>
       <div class="row">
-        <label>大学<select name="univ">${S.cat.univs.map(u => `<option${u === univ ? ' selected' : ''}>${esc(u)}</option>`).join('')}</select></label>
-        <label>科目<select name="subject">${[...new Set([...subs, ...SUBJECTS])].map(s => `<option>${esc(s)}</option>`).join('')}</select></label>
+        <label>大学<select name="univ">${options(S.cat.univs, univ)}</select></label>
+        <label>科目<select name="subject">${options([...new Set([...subs, ...SUBJECTS])])}</select></label>
       </div>
       <div class="row">
         <label>形式<select name="form"><option>本番と同じ大問構成のフルセット</option><option>大問1題</option></select></label>
@@ -47,20 +48,9 @@ export async function claudeJobDialog({ kind, key, scope = '', n = 0, inputs = [
     body = `<h2>Claudeへの依頼（自由入力）</h2>
       <label>依頼内容<textarea name="text" rows="6" required placeholder="例：一橋大/数学/一橋数学2019前期.pdf の第5問を、確率の典型解法と比べて解説して"></textarea></label>`;
   }
-  const res = await dialog(`<form id="jf" class="form">${body}
-      ${kind !== 'free' ? '<label>追加の要望（任意）<textarea name="wish" rows="3" placeholder="例：別解も、図の説明をくわしく"></textarea></label>' : ''}
-      <div class="row end">
-        <button type="button" class="btn" data-close="">キャンセル</button>
-        ${hasApi && kind !== 'free' ? '<button class="btn" name="go" value="api">今すぐ作る（API）</button>' : ''}
-        <button class="btn primary" name="go" value="queue">GitHub経由で依頼</button>
-      </div></form>`, (d, close) => {
-    const f = d.querySelector('#jf');
+  if (kind !== 'free') body += '<label>追加の要望（任意）<textarea name="wish" rows="3" placeholder="例：別解も、図の説明をくわしく"></textarea></label>';
+  const res = await jobForm(body, { api: hasApi && kind !== 'free' }, f => {
     if (kind === 'mock') f.subject.onchange = () => { f.minutes.value = limitFor(f.subject.value); };
-    f.onsubmit = e => {
-      e.preventDefault();
-      const fd = new FormData(f);
-      close({ fd, go: e.submitter?.value || 'queue' });
-    };
   });
   if (!res) return;
   const { fd, go } = res;
@@ -75,6 +65,23 @@ export async function claudeJobDialog({ kind, key, scope = '', n = 0, inputs = [
   } else job = buildFreeJob({ text: fd.get('text').trim(), inputs: [] });
 
   return submitJob(job, go);
+}
+
+// 依頼の入力画面。送り方のボタンを付けて、{ fd: 入力内容, go: 'api' | 'queue' } を返す（やめたら undefined）
+export function jobForm(body, { title = '', api = !!S.cfg.apiKey } = {}, onMount) {
+  return dialog(`${title ? `<h2>${title}</h2>` : ''}<form id="jf" class="form">${body}
+      <div class="row end">
+        <button type="button" class="btn" data-close="">キャンセル</button>
+        ${api ? '<button class="btn" name="go" value="api">今すぐ作る（API）</button>' : ''}
+        <button class="btn primary" name="go" value="queue">GitHub経由で依頼</button>
+      </div></form>`, (d, close) => {
+    const f = d.querySelector('#jf');
+    onMount?.(f);
+    f.onsubmit = e => {
+      e.preventDefault();
+      close({ fd: new FormData(f), go: e.submitter?.value || 'queue' });
+    };
+  });
 }
 
 // 依頼を GitHub に保存する（go = 'api' ならその場で作る）
@@ -239,10 +246,7 @@ export function claudeView(el) {
     if (t.dataset.act === 'copy') copyToast(claudePrompt(S.cfg.repo));
     if (t.dataset.act === 'free') claudeJobDialog({ kind: 'free' });
     if (t.dataset.act === 'mock') claudeJobDialog({ kind: 'mock' });
-    if (t.dataset.rm) {
-      if (!(await confirmBox('この依頼を削除しますか？（作られた結果は消えません）', '削除'))) return;
-      try { await deletePath(t.dataset.rm); S.rerender(true); } catch (err) { toast('削除できません：' + err.message); }
-    }
+    if (t.dataset.rm) await deleteAfterConfirm(t.dataset.rm, 'この依頼を削除しますか？（作られた結果は消えません）');
   };
 
   (async () => {

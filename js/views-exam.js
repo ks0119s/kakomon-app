@@ -1,8 +1,9 @@
 // 過去問の一覧・1年度ぶんのページ（PDF・大問・通しの記録・解答・Claude）・ファイル表示
-import { S, getBytes, deletePath, fileAt, qnFor } from './core.js';
+import { S, getBytes, fileAt, qnFor } from './core.js';
 import { STATUS_LABEL } from './store.js';
 import { examKey, examTitle, splitKey, answerType, USER_ANSWER_TYPES, subjectColor } from './catalog.js';
-import { esc, toast, dialog, confirmBox, today, uid, pct, kb, ext, baseName, saveBytes } from './ui.js';
+import { esc, toast, dialog, confirmBox, today, uid, pct, kb, ext, baseName, formNum, options, whileUploading } from './ui.js';
+import { fileButtons, download, deleteAfterConfirm } from './files.js';
 import { PdfViewer } from './pdfview.js';
 import { renderMarkdown } from './md.js';
 import { loadLib } from './libs.js';
@@ -31,7 +32,6 @@ const LF = { q: '', univ: '', subject: '', status: '' };
 export function listView(el) {
   const univs = S.cat.univs;
   const subjects = [...new Set(S.cat.exams.map(e => e.subject))];
-  const opt = (v, cur, label = v) => `<option value="${esc(v)}"${v === cur ? ' selected' : ''}>${esc(label)}</option>`;
   el.innerHTML = `
   <section>
     <div class="toolbar">
@@ -40,9 +40,9 @@ export function listView(el) {
     </div>
     <div class="filters">
       <input type="search" id="q" value="${esc(LF.q)}" placeholder="検索（例：2019 数学）">
-      <select id="fu">${opt('', LF.univ, 'すべての大学')}${univs.map(u => opt(u, LF.univ)).join('')}</select>
-      <select id="fs">${opt('', LF.subject, 'すべての科目')}${subjects.map(s => opt(s, LF.subject)).join('')}</select>
-      <select id="fst">${opt('', LF.status, 'すべての状態')}${Object.entries(STATUS_LABEL).map(([k, v]) => opt(k, LF.status, v)).join('')}</select>
+      <select id="fu">${options([['', 'すべての大学'], ...univs], LF.univ)}</select>
+      <select id="fs">${options([['', 'すべての科目'], ...subjects], LF.subject)}</select>
+      <select id="fst">${options([['', 'すべての状態'], ...Object.entries(STATUS_LABEL)], LF.status)}</select>
     </div>
     <p id="cnt" class="muted"></p>
     <ul class="rows" id="rows"></ul>
@@ -90,8 +90,7 @@ async function attemptDialog(key, att) {
     d.querySelector('#af').onsubmit = e => {
       e.preventDefault();
       const fd = new FormData(e.target);
-      const num = n => (fd.get(n) === '' ? '' : +fd.get(n));
-      Object.assign(a, { date: fd.get('date'), score: num('score'), max: num('max'), minutes: num('minutes'), part: fd.get('part').trim(), memo: fd.get('memo').trim() });
+      Object.assign(a, { date: fd.get('date'), score: formNum(fd, 'score'), max: formNum(fd, 'max'), minutes: formNum(fd, 'minutes'), part: fd.get('part').trim(), memo: fd.get('memo').trim() });
       close('ok');
     };
   });
@@ -102,10 +101,6 @@ async function attemptDialog(key, att) {
     r.attempts.sort((x, y) => (x.date || '').localeCompare(y.date || ''));
   });
   S.rerender(true);
-}
-
-function fileButtons(f) {
-  return `<a class="btn" href="${href('file', f.path)}">開く</a><button class="btn" data-dl="${esc(f.path)}">保存</button>`;
 }
 
 export function examView(el, key) {
@@ -156,7 +151,7 @@ export function examView(el, key) {
       <span class="acts">${fileButtons(f)}<button class="btn" data-rm="${esc(f.path)}">削除</button></span></li>`).join('')}</ul>` : '<p class="muted">まだありません。答案の写真・PDFや模範解答を集めておけます。</p>'}
     <form id="up" class="form upload">
       <div class="row">
-        <label>種類<select name="type">${USER_ANSWER_TYPES.map(t => `<option>${t}</option>`).join('')}</select></label>
+        <label>種類<select name="type">${options(USER_ANSWER_TYPES)}</select></label>
         ${qnFor(univ, subject) ? `<label>大問<select name="q">${qOptions(qnFor(univ, subject))}</select></label>` : ''}
       </div>
       <label>ファイル（PDF・写真・テキスト）<input type="file" name="file" multiple accept=".pdf,image/*,.md,.txt"></label>
@@ -186,11 +181,7 @@ export function examView(el, key) {
       return S.rerender(true);
     }
     if (t.dataset.dl) return download(t.dataset.dl);
-    if (t.dataset.rm) {
-      if (!(await confirmBox(`${baseName(t.dataset.rm)} をGitHubから削除しますか？`, '削除'))) return;
-      try { await deletePath(t.dataset.rm); toast('削除しました'); S.rerender(true); } catch (err) { toast('削除できません：' + err.message); }
-      return;
-    }
+    if (t.dataset.rm) return deleteAfterConfirm(t.dataset.rm, `${baseName(t.dataset.rm)} をGitHubから削除しますか？`, '削除しました');
     if (t.dataset.act === 'ans') return claudeJobDialog({ kind: 'answer', key });
     if (t.dataset.act === 'grade') return claudeJobDialog({ kind: 'grade', key });
   };
@@ -200,26 +191,12 @@ export function examView(el, key) {
     const fd = new FormData(e.target);
     const files = fd.getAll('file').filter(f => f && f.size);
     if (!files.length) return toast('ファイルを選んでください');
-    const btn = e.target.querySelector('button');
-    btn.disabled = true;
-    try {
-      await uploadAnswers(key, fd.get('type'), fd.get('q') || '', files, (n, t) => { btn.textContent = `アップロード中… ${n}/${t}`; });
+    await whileUploading(e.target.querySelector('button'), async progress => {
+      await uploadAnswers(key, fd.get('type'), fd.get('q') || '', files, progress);
       toast('アップロードしました');
       S.rerender(true);
-    } catch (err) {
-      toast('アップロードできません：' + err.message);
-      btn.disabled = false; btn.textContent = 'GitHubにアップロード';
-    }
+    });
   };
-}
-
-async function download(path) {
-  try {
-    toast('ダウンロード中…');
-    const bytes = await getBytes(path);
-    const type = ext(path) === 'pdf' ? 'application/pdf' : 'application/octet-stream';
-    saveBytes(bytes, baseName(path), type);
-  } catch (err) { toast('取得できません：' + err.message); }
 }
 
 // ---------- ファイル表示 ----------

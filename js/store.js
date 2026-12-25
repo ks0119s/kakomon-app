@@ -1,6 +1,7 @@
 // 演習記録を非公開リポジトリの kakomon-data/records.json に同期する
 // mocks は「過去問で模試を作る」機能の名残。読み込み・保存はそのまま通すが、アプリからは使わない（データを消さないため）。
 import { utf8ToB64 } from './gh.js';
+import { newer } from './ui.js';
 import { KT_SPEC } from './kyotsu.js';
 
 export const DATA_PATH = 'kakomon-data/records.json';
@@ -20,20 +21,13 @@ function parse(text) {
 // 2つの記録を合わせる（試験・模試ごとに新しい方を採用）
 function mergeData(a, b) {
   const out = emptyData();
-  for (const k of new Set([...Object.keys(a.exams), ...Object.keys(b.exams)])) {
-    const x = a.exams[k], y = b.exams[k];
-    out.exams[k] = !x ? y : !y ? x : (y.updatedAt || 0) >= (x.updatedAt || 0) ? y : x;
-  }
+  for (const k of new Set([...Object.keys(a.exams), ...Object.keys(b.exams)])) out.exams[k] = newer(a.exams[k], b.exams[k]);
   const mm = new Map();
   for (const m of [...a.mocks, ...b.mocks]) {
-    const cur = mm.get(m.id);
-    if (!cur || (m.updatedAt || 0) >= (cur.updatedAt || 0)) mm.set(m.id, m);
+    mm.set(m.id, newer(mm.get(m.id), m));
   }
   out.mocks = [...mm.values()].sort((p, q) => (q.createdAt || 0) - (p.createdAt || 0));
-  for (const k of new Set([...Object.keys(a.subjects || {}), ...Object.keys(b.subjects || {})])) {
-    const x = a.subjects?.[k], y = b.subjects?.[k];
-    out.subjects[k] = !x ? y : !y ? x : (y.updatedAt || 0) >= (x.updatedAt || 0) ? y : x;
-  }
+  for (const k of new Set([...Object.keys(a.subjects || {}), ...Object.keys(b.subjects || {})])) out.subjects[k] = newer(a.subjects?.[k], b.subjects?.[k]);
   return out;
 }
 

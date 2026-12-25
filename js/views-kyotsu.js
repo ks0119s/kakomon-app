@@ -267,16 +267,17 @@ function sheetHtml(k, draft, hasTries) {
 
 // 採点のあと：Claude に解説と分類を頼むボタンと、できた解説
 const EXTRA_HINT = '正解した問題も解説してほしいときは、文の最後の行に番号を書き足してから送ります。';
+const ASK_HINT = '正解した問題の解説も、頼むときに番号を入れると足せます。';
 
 function askHtml(key, nWrong, asked, hasProblem) {
   const link = claudeLink(S.cfg.repo, ktPrompt(S.cfg.repo, key));
   const open = asked.explain ? `<a class="btn primary" href="${href('file', asked.explain.path)}">解説を読む</a>` : '';
   if (asked.pending) return `<div class="ms-ask">
-    <p>依頼を保存しました。Claude に送ると、解説と分類が入ります。</p>
+    <p>依頼を保存しました。自動処理が終わると、解説と分類が入ります。始まらないときは Claude に文を送ります。</p>
     <div class="row">
-      <a class="btn primary" href="${esc(link)}" target="_blank" rel="noopener">Claudeを開く（文は入力済み）</a>
+      <button type="button" class="btn primary" data-act="reload">反映を確かめる</button>
+      <a class="btn" href="${esc(link)}" target="_blank" rel="noopener">Claudeを開く（文は入力済み）</a>
       <button type="button" class="btn" data-act="copyask">文をコピー</button>
-      <button type="button" class="btn" data-act="reload">反映を確かめる</button>
     </div>
     <p class="muted">${EXTRA_HINT}</p>
     ${open ? `<div class="row">${open}</div>` : ''}
@@ -287,11 +288,11 @@ function askHtml(key, nWrong, asked, hasProblem) {
   const classNames = [...spec.dims.map(d => d.label), ...(spec.topic ? ['内容'] : []), ...(spec.themes ? ['まとまり'] : []), '原因'].join('・');
   return `<div class="ms-ask">
     <div class="row">${open}<button type="button" class="btn${asked.explain ? '' : ' primary'}" data-act="ask">${asked.explain ? 'もう一度頼む' : 'Claudeに解説と分類を頼む'}</button></div>
-    ${asked.explain ? '' : `<p class="muted">${nWrong ? `間違えた${nWrong}問の解説を作り、${classNames}を「間違えた問題」に入れます。` : ''}${EXTRA_HINT}</p>`}
+    ${asked.explain ? '' : `<p class="muted">${nWrong ? `間違えた${nWrong}問の解説を作り、${classNames}を「間違えた問題」に入れます。` : ''}${ASK_HINT}</p>`}
   </div>`;
 }
 
-// 依頼を作る。APIキーがあれば、その場で作るか依頼にするかを選ぶ
+// 依頼を作る。追加の番号を聞き、APIキーがあれば、その場で作ることも選べる
 async function askClaude(subject, key, k, list, last) {
   const g = grade(k, last.answers);
   const pdf = role => list.find(f => f.role === role)?.path;
@@ -310,24 +311,24 @@ async function askClaude(subject, key, k, list, last) {
     S.kt.mutate(d => applyClass(d, key, classes));
     return '解説を保存して、分類を入れました';
   };
-  let go = 'queue';
-  if (S.cfg.apiKey) {
-    let extra = '';
-    go = await dialog(`<h2>解説と分類を頼む</h2><p class="muted">${esc(job.title)}</p>
-      <p>「今すぐ作る」はこの画面で作ります（API利用料がかかります）。</p>
-      <div class="form"><label>追加で解説してほしい番号（任意）<input name="extra" placeholder="例：5、8"></label></div>
-      <div class="row end">
-        <button type="button" class="btn" data-close="">キャンセル</button>
-        <button type="button" class="btn" data-close="queue">GitHub経由で依頼</button>
-        <button type="button" class="btn primary" data-close="api">今すぐ作る（API）</button>
-      </div>`, d => {
-      const input = d.querySelector('[name=extra]');
-      input.oninput = () => { extra = input.value.trim(); };
-    });
-    if (!go) return;
-    if (extra) job.wish = `正解した解答番号 ${extra} の解説も足してください（分類には入れません）。`;
-    else if (go === 'api' && !wrongCount) return toast('解説してほしい番号を入れてください');
-  }
+  const api = !!S.cfg.apiKey;
+  let extra = '';
+  const go = await dialog(`<h2>解説と分類を頼む</h2><p class="muted">${esc(job.title)}</p>
+    ${api ? '<p>「今すぐ作る」はこの画面で作ります（API利用料がかかります）。</p>' : ''}
+    <div class="form"><label>追加で解説してほしい番号（任意）<input name="extra" placeholder="例：5、8"></label></div>
+    <div class="row end">
+      <button type="button" class="btn" data-close="">キャンセル</button>
+      <button type="button" class="btn${api ? '' : ' primary'}" data-close="queue">GitHub経由で依頼</button>
+      ${api ? '<button type="button" class="btn primary" data-close="api">今すぐ作る（API）</button>' : ''}
+    </div>`, d => {
+    const input = d.querySelector('[name=extra]');
+    input.oninput = () => { extra = input.value.trim(); };
+  });
+  if (!go) return;
+  if (extra) {
+    job.wish = `正解した解答番号 ${extra} の解説も足してください（分類には入れません）。`;
+    job.hint = '';
+  } else if (go === 'api' && !wrongCount) return toast('解説してほしい番号を入れてください');
   if (S.kt.dirty) await S.kt.save(); // Claude が読む記録を先に保存する
   return submitJob(job, go);
 }

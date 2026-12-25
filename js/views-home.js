@@ -153,9 +153,5 @@ export function englishView(el) {
   </section>
   <section class="shelf">
     ${univs.map(u => subjectCard(u, '英語', false, { title: u, tag: u === main ? 'メイン' : '演習用' })).join('') || '<p class="muted">英語の過去問がまだありません。<a href="#/upload">アップロード</a></p>'}
-  </section>
-  <section class="quick">
-    <a class="btn sm" href="#/list">過去問一覧</a>
-    <a class="btn sm" href="#/upload">アップロード</a>
   </section>`;
 }

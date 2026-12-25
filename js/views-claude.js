@@ -207,15 +207,17 @@ export function claudeView(el) {
   el.innerHTML = `
   <section>
     <h1>Claude</h1>
-    <p>アプリの依頼は <code>${esc(REQ_DIR)}/</code> に保存されます。Claude に下の文を送ると、未処理の依頼をまとめて処理して GitHub に結果を保存します。</p>
-    <pre class="prompt">${esc(claudePrompt(S.cfg.repo))}</pre>
     <div class="row">
       <button class="btn primary" data-act="copy">文をコピー</button>
       <a class="btn" href="${esc(claudeLink(S.cfg.repo, claudePrompt(S.cfg.repo)))}" target="_blank" rel="noopener">Claudeを開く</a>
       <button class="btn" data-act="free">自由に依頼する</button>
       <button class="btn" data-act="mock">予想問題を作ってもらう</button>
     </div>
-    ${S.cfg.apiKey ? '' : '<p class="muted">設定で Anthropic の APIキーを入れると、その場で作る「今すぐ作る（API）」も使えます（API利用料は別にかかります）。</p>'}
+    <details class="about"><summary>説明と依頼の文</summary>
+      <p>アプリの依頼は <code>${esc(REQ_DIR)}/</code> に保存されます。Claude に下の文を送ると、未処理の依頼をまとめて処理して GitHub に結果を保存します。</p>
+      <pre class="prompt">${esc(claudePrompt(S.cfg.repo))}</pre>
+      ${S.cfg.apiKey ? '' : '<p class="muted">設定で Anthropic の APIキーを入れると、その場で作る「今すぐ作る（API）」も使えます（API利用料は別にかかります）。</p>'}
+    </details>
   </section>
   <section>
     <h2>依頼一覧</h2>

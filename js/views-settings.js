@@ -6,7 +6,9 @@ import { claudeMd } from './claudemd.js';
 
 export function settingsView(el) {
   const c = S.cfg;
-  const subs = [...new Set([...Object.keys(DEFAULT_LIMITS), ...S.cat.exams.map(e => e.subject)])];
+  // 過去問がある科目だけ出す（ほかの科目の時間は保存されたまま残る）
+  const has = new Set(S.cat.exams.map(e => e.subject));
+  const subs = [...new Set([...Object.keys(DEFAULT_LIMITS), ...has])].filter(s => has.has(s));
   el.innerHTML = `
   <section class="narrow">
     <h1>設定</h1>
@@ -27,7 +29,7 @@ export function settingsView(el) {
   <section class="narrow">
     <h2>そのほか</h2>
     <div class="row">
-      <button class="btn" data-act="md">CLAUDE.md を${fileAt('CLAUDE.md') ? '更新' : '作成'}</button>
+      ${fileAt('CLAUDE.md') ? '' : '<button class="btn" data-act="md">CLAUDE.md を作成</button>'}
       <button class="btn" data-act="cache">PDFのキャッシュを消す</button>
       <button class="btn" data-act="out">この端末からログアウト</button>
     </div>
@@ -48,8 +50,8 @@ export function settingsView(el) {
     const t = e.target.closest('button[data-act]');
     if (!t) return;
     if (t.dataset.act === 'md') {
-      if (fileAt('CLAUDE.md') && !(await confirmBox('CLAUDE.md をアプリの標準内容で上書きしますか？', '上書き'))) return;
-      try { await uploadText('CLAUDE.md', claudeMd(c.mainUniv), 'アプリ: CLAUDE.md を更新'); toast('保存しました'); S.rerender(true); } catch (err) { toast(err.message); }
+      if (fileAt('CLAUDE.md')) return;
+      try { await uploadText('CLAUDE.md', claudeMd(c.mainUniv), 'アプリ: CLAUDE.md を作成'); toast('保存しました'); S.rerender(true); } catch (err) { toast(err.message); }
     }
     if (t.dataset.act === 'cache') { await clearBlobCache(); toast('消しました'); }
     if (t.dataset.act === 'out') {

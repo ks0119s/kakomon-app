@@ -656,3 +656,24 @@ main > section.hub-head { background: none; box-shadow: none; padding: 0; margin
   .md .c-red { color: #eea3a8; }
   .md mark { background: linear-gradient(transparent 58%, rgba(226, 172, 82, .5) 58%); }
 }
+
+/* Claude画面：説明と依頼の文はたたむ */
+.about summary { cursor: pointer; font-size: 14px; color: var(--ink-2); padding: 12px 0 0; }
+.about[open] summary { margin-bottom: 8px; }
+
+/* スマホのホームは1画面に収める */
+@media (max-width: 560px) {
+  body[data-route="home"] main { padding-top: 8px; }
+  body[data-route="home"] .home-head { align-items: center; gap: 8px; margin: 0 0 8px !important; }
+  body[data-route="home"] .home-head h1 { font-size: 28px; }
+  body[data-route="home"] .home-sub { display: none; }
+  body[data-route="home"] .count { padding: 5px 12px; border-radius: 10px; }
+  body[data-route="home"] .count b { font-size: 24px; }
+  body[data-route="home"] .shelf.pick { gap: 8px; margin-bottom: 8px; }
+  body[data-route="home"] .scard { gap: 4px; padding: 10px 14px 10px 22px; }
+  body[data-route="home"] .scard.big .scard-name { font-size: 20px; }
+  body[data-route="home"] .scard-main b { font-size: 28px; }
+  body[data-route="home"] .strip i { height: 8px; }
+  body[data-route="home"] .scard-next { padding-top: 4px; }
+  body[data-route="home"] .quick { margin-bottom: 0; }
+}

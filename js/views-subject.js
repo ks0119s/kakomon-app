@@ -9,7 +9,7 @@ import { href, subjHref } from './routes.js';
 import { examsOf, univsWith, subjStats, fieldRows, recommend } from './stats.js';
 import { nandoDots } from './problem-parts.js';
 import { qDialog, fieldChips } from './qrecord.js';
-import { submitJob, claudeJobDialog } from './views-claude.js';
+import { submitJob } from './views-claude.js';
 import { buildFieldJob, buildPracticeJob } from './claude.js';
 
 // ---------- 部品 ----------
@@ -108,7 +108,6 @@ export function subjectView(el, arg) {
       <div class="row">
         <button type="button" class="btn sm" data-act="classify">出題分野を分類してもらう</button>
         <button type="button" class="btn sm" data-act="practice">苦手分野の演習プリントを作ってもらう</button>
-        <button type="button" class="btn sm" data-act="mockq">予想問題を作ってもらう</button>
       </div>
     </section>` : ''}
 
@@ -149,7 +148,6 @@ export function subjectView(el, arg) {
       return submitJob(buildFieldJob({ univ, subject, qn, exams: st.exams.filter(x => x.year) }), 'queue');
     }
     if (act === 'practice') return practiceDialog(univ, subject, fr);
-    if (act === 'mockq') return claudeJobDialog({ kind: 'mock' });
   };
 
   el.querySelector('#sset').onchange = ev => {

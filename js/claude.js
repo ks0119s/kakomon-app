@@ -382,18 +382,21 @@ export const requestPath = job => `${REQ_DIR}/${stamp()}${requestSuffix(job)}`;
 // 作り直すのがふつうの依頼は、未処理のときだけ止める
 const REPEATABLE = ['模試作成', '演習プリント', '分野分類'];
 
+// 共通テストは、得点と間違いの行だけを比べる（依頼文の言い回しを変えても前の依頼に気づけるように）
+const gradeLines = t => (t.match(/^採点結果：\d+(\.\d+)?\/\d+点|解答番号\d+：.*$/gm) || []).join('\n');
+const sameTask = (job, text) => (gradeLines(job.task) ? gradeLines(text) === gradeLines(job.task) : text.includes(job.task));
+
 // files は依頼ファイルの一覧（新しい順）。read は本文を返す。
 // 種類・件名・やることが同じ依頼があれば { pending, outputs } を返す（未処理を優先する）
 export async function findSameRequest(job, files, read, exists) {
   let done = null;
   for (const f of files.filter(x => x.path.endsWith(requestSuffix(job)))) {
     const text = (await read(f)).replace(/\r\n/g, '\n');
-    if (!text.includes(job.task)) continue;
+    if (!sameTask(job, text)) continue;
     const m = parseRequest(text);
     const outputs = m.outputs.filter(exists);
     if (m['状態'] !== '完了' && !(m.outputs.length && outputs.length === m.outputs.length)) return { pending: true, outputs };
-    // 新しい要望を書いた依頼は、完了済みがあっても別の依頼とみなす
-    if (!done && !REPEATABLE.includes(job.type) && (!job.wish || text.includes(job.wish))) done = { pending: false, outputs };
+    if (!done && !REPEATABLE.includes(job.type)) done = { pending: false, outputs };
   }
   return done;
 }

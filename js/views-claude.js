@@ -113,13 +113,13 @@ async function confirmResend(job, same) {
     if (v === 'prompt') await promptDialog('依頼済みです', job.sentence, job.hint);
     return v === 'send';
   }
-  let note = '';
+  let note = job.wish || ''; // 入力画面で書いた要望は引き継ぐ
   const v = await dialog(`<h2>この依頼は処理済みです</h2>
     <p>${esc(job.title)}（${esc(job.type)}）の結果があります。作り直すときは、直してほしい点を書いてください。</p>
-    <div class="form"><label>直してほしい点<textarea name="note" rows="3" placeholder="例：第2問の解説をくわしく／解答番号8の解説も足す"></textarea></label></div>
+    <div class="form"><label>直してほしい点<textarea name="note" rows="3" placeholder="例：第2問の解説をくわしく／解答番号8の解説も足す">${esc(note)}</textarea></label></div>
     <div class="row end">
       <button type="button" class="btn" data-close="">キャンセル</button>
-      <button type="button" class="btn" data-close="again" disabled>書いた点を直して再依頼</button>
+      <button type="button" class="btn" data-close="again"${note ? '' : ' disabled'}>書いた点を直して再依頼</button>
       ${same.outputs.length ? '<button type="button" class="btn primary" data-close="open">結果を開く</button>' : ''}
     </div>`, d => {
     const t = d.querySelector('[name=note]'), b = d.querySelector('[data-close=again]');
@@ -128,7 +128,7 @@ async function confirmResend(job, same) {
   if (v === 'open') location.hash = href('file', same.outputs[0]);
   if (v !== 'again') return false;
   const before = same.outputs.length ? `前回の結果（${same.outputs.join('、')}）を読んだうえで、` : '';
-  job.wish = [job.wish, `${before}次の点を直す：${note}`].filter(Boolean).join('\n');
+  job.wish = `${before}次の点を直す：${note}`;
   return true;
 }
 

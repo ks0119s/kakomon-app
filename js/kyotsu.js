@@ -3,6 +3,8 @@
 // 記録：kakomon-data/kyotsu.json  { exams: { "科目|年度|区分": {score,total,parts,first,tries} }, items: { "科目|年度|区分|番号": {...} } }
 // 正解表：kakomon-data/kyotsu-keys.json（これがある回は、解答を入れると自動で採点する）
 
+import { newer } from './ui.js';
+
 export const KT_DIR = '共通テスト';
 export const KINDS = ['本試', '追試'];
 export const ROLES = ['問題', '正解'];
@@ -92,8 +94,6 @@ export function scoreOf(e) {
   if (t.length) return t[t.length - 1].score;
   return (e?.tries ? e.manual : e?.score) ?? null;
 }
-
-const newer = (x, y) => (!x ? y : !y ? x : (y.updatedAt || 0) >= (x.updatedAt || 0) ? y : x);
 
 function mergeExam(x, y) {
   if (!x || !y) return x || y;

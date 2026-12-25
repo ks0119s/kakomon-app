@@ -25,6 +25,9 @@ export function problemView(el, arg) {
     .filter(f => !/第\d+問/.test(baseName(f.path)) || baseName(f.path).includes(`第${n}問`));
   const textFile = fileAt(`${univ}/${subject}/問題文/${year}.md`);
 
+  // 解説と類題の依頼に付けるファイル
+  const jobInputs = () => [textFile?.path, fileAt(`${univ}/${subject}/分析データ/類題カード.json`)?.path, exam?.files[0]?.path].filter(Boolean);
+
   if (!items.length && !exam) {
     el.innerHTML = `<section><p>この問題の分析はまだありません。</p><a class="btn" href="${href('exam', key)}">過去問の画面へ</a></section>`;
     return;
@@ -95,17 +98,13 @@ export function problemView(el, arg) {
     if (!t) return;
     if (t.dataset.act === 'rec') { await qDialog(key, n); return; }
     if (t.dataset.act === 'explain') {
-      const dir = `${univ}/${subject}`;
-      const inputs = [textFile?.path, fileAt(`${dir}/分析データ/類題カード.json`)?.path, exam?.files[0]?.path].filter(Boolean);
-      return claudeJobDialog({ kind: 'explain', key, n, inputs });
+      return claudeJobDialog({ kind: 'explain', key, n, inputs: jobInputs() });
     }
     if (t.dataset.copy != null) { copyToast(t.dataset.copy); return; }
     if (t.dataset.ask != null) {
       const it = items.find(x => x.uid === t.dataset.ask) || items[0];
       if (!(await confirmBox('他大学の過去問から類題を探す依頼を GitHub に保存します。Claude が処理すると、この画面と過去問の画面に表が出ます。', '依頼する'))) return;
-      const dir = `${univ}/${subject}`;
-      const inputs = [textFile?.path, fileAt(`${dir}/分析データ/類題カード.json`)?.path, exam?.files[0]?.path].filter(Boolean);
-      return submitJob(buildSimilarJob({ key, n, sub: subLabel(it.sub), inputs, card: it.card }), 'queue');
+      return submitJob(buildSimilarJob({ key, n, sub: subLabel(it.sub), inputs: jobInputs(), card: it.card }), 'queue');
     }
   };
   return () => { alive = false; };

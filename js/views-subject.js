@@ -3,13 +3,13 @@ import { S, targetFor, fieldOf, qnFor } from './core.js';
 import { briefOf } from './analysis.js';
 import { examTitle, subjectColor, MATH_FIELDS, fieldShort, fieldVar } from './catalog.js';
 import { STATUS_LABEL, RESULT } from './store.js';
-import { esc, toast, dialog, md, pct } from './ui.js';
+import { esc, toast, md, pct } from './ui.js';
 import { lineChart, stackBars } from './charts.js';
 import { href, subjHref } from './routes.js';
 import { examsOf, univsWith, subjStats, fieldRows, recommend } from './stats.js';
 import { nandoDots } from './problem-parts.js';
 import { qDialog, fieldChips } from './qrecord.js';
-import { submitJob } from './views-claude.js';
+import { submitJob, jobForm } from './views-claude.js';
 import { buildFieldJob, buildPracticeJob } from './claude.js';
 
 // ---------- 部品 ----------
@@ -160,17 +160,9 @@ export function subjectView(el, arg) {
 
 async function practiceDialog(univ, subject, fr) {
   const weak = fr?.rows.find(r => r.rate != null)?.label || MATH_FIELDS[0].name;
-  const res = await dialog(`<h2>苦手分野の演習プリント</h2>
-    <form id="pf2" class="form">
-      ${fieldChips('f', weak, MATH_FIELDS.slice(0, 8))}
+  const res = await jobForm(`${fieldChips('f', weak, MATH_FIELDS.slice(0, 8))}
       <label>題数<input type="number" name="count" value="3" min="1" max="6"></label>
-      <label>追加の要望（任意）<textarea name="wish" rows="2" placeholder="例：誘導なしで、証明を含めて"></textarea></label>
-      <div class="row end"><button type="button" class="btn" data-close="">キャンセル</button>
-        ${S.cfg.apiKey ? '<button class="btn" name="go" value="api">今すぐ作る（API）</button>' : ''}
-        <button class="btn primary" name="go" value="queue">GitHub経由で依頼</button></div>
-    </form>`, (d, close) => {
-    d.querySelector('#pf2').onsubmit = e => { e.preventDefault(); close({ fd: new FormData(e.target), go: e.submitter?.value || 'queue' }); };
-  });
+      <label>追加の要望（任意）<textarea name="wish" rows="2" placeholder="例：誘導なしで、証明を含めて"></textarea></label>`, { title: '苦手分野の演習プリント' });
   if (!res) return;
   const field = res.fd.get('f');
   const refs = [];

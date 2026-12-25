@@ -2,10 +2,11 @@
 import { S, getBytes, uploadBytes, deletePath, fileAt, qnFor } from './core.js';
 import { parseFileName, examPath, answerName, badlyNamed } from './naming.js';
 import { examTitle, splitKey, answerDir, USER_ANSWER_TYPES, SUBJECTS } from './catalog.js';
-import { esc, toast, dialog, confirmBox, ext, baseName, shrinkImage, stamp } from './ui.js';
+import { esc, toast, dialog, confirmBox, ext, baseName, shrinkImage, stamp, options, whileUploading } from './ui.js';
 import { href } from './routes.js';
 import { qOptions } from './qrecord.js';
 
+const univList = (id, univs) => `<datalist id="${id}">${univs.map(u => `<option value="${esc(u)}">`).join('')}</datalist>`;
 const qOptionsOf = key => { const { univ, subject } = splitKey(key); return qOptions(qnFor(univ, subject)); };
 
 export async function uploadAnswers(key, type, q, files, onProgress) {
@@ -41,8 +42,8 @@ async function renameDialog(path) {
     <p class="muted">今の名前：${esc(path)}</p>
     <form id="rf" class="form">
       <div class="row">
-        <label>大学<input name="univ" list="ul2" value="${esc(guess.univ)}" required><datalist id="ul2">${S.cat.univs.map(u => `<option value="${esc(u)}">`).join('')}</datalist></label>
-        <label>科目<select name="subject">${[...SUBJECTS, 'その他'].map(x => `<option${x === guess.subject ? ' selected' : ''}>${x}</option>`).join('')}</select></label>
+        <label>大学<input name="univ" list="ul2" value="${esc(guess.univ)}" required>${univList('ul2', S.cat.univs)}</label>
+        <label>科目<select name="subject">${options([...SUBJECTS, 'その他'], guess.subject)}</select></label>
         <label>年度<input type="number" name="year" value="${esc(guess.year)}" required></label>
       </div>
       <div class="row"><label>補足（任意）<input name="note" value="${esc(guess.note)}"></label><label class="check"><input type="checkbox" name="b4"${guess.b4 ? ' checked' : ''}> B4版</label></div>
@@ -77,8 +78,8 @@ export function uploadView(el) {
       <label>PDFファイル（まとめて選べます）<input type="file" name="file" accept=".pdf,application/pdf" multiple required></label>
       <p class="muted">大学・科目・年度は元のファイル名から読み取ります。読み取れないときは下の内容を使います。</p>
       <div class="row">
-        <label>大学<input name="univ" list="ul" value="${esc(S.cfg.mainUniv)}" required><datalist id="ul">${univs.map(u => `<option value="${esc(u)}">`).join('')}</datalist></label>
-        <label>科目<select name="subject">${SUBJECTS.map(x => `<option>${x}</option>`).join('')}<option>その他</option></select></label>
+        <label>大学<input name="univ" list="ul" value="${esc(S.cfg.mainUniv)}" required>${univList('ul', univs)}</label>
+        <label>科目<select name="subject">${options([...SUBJECTS, 'その他'])}</select></label>
         <label>年度<input type="number" name="year" value="${y}" required></label>
       </div>
       <div class="row">
@@ -92,9 +93,9 @@ export function uploadView(el) {
   <section class="narrow">
     <h2>解答・答案</h2>
     <form id="af" class="form">
-      <label>過去問<select name="key">${S.cat.exams.map(e => `<option value="${esc(e.key)}">${esc(examTitle(e.key))}</option>`).join('')}</select></label>
+      <label>過去問<select name="key">${options(S.cat.exams.map(e => [e.key, examTitle(e.key)]))}</select></label>
       <div class="row">
-        <label>種類<select name="type">${USER_ANSWER_TYPES.map(t => `<option>${t}</option>`).join('')}</select></label>
+        <label>種類<select name="type">${options(USER_ANSWER_TYPES)}</select></label>
         <label>大問<select name="q">${S.cat.exams[0] ? qOptionsOf(S.cat.exams[0].key) : ''}</select></label>
       </div>
       <label>ファイル（PDF・写真・テキスト、複数可）<input type="file" name="file" multiple accept=".pdf,image/*,.md,.txt" required></label>
@@ -157,17 +158,15 @@ export function uploadView(el) {
     if (new Set(paths).size !== paths.length) return toast('同じ保存先が重なっています。名前を変えてください');
     const over = paths.filter(p => fileAt(p));
     if (over.length && !(await confirmBox(`次のファイルは上書きになります。\n${over.join('\n')}`, '上書き'))) return;
-    const btn = pf.querySelector('button.primary');
-    btn.disabled = true;
-    try {
+    await whileUploading(pf.querySelector('button.primary'), async progress => {
       for (let i = 0; i < files.length; i++) {
-        btn.textContent = `アップロード中… ${i + 1}/${files.length}`;
+        progress(i + 1, files.length);
         await uploadBytes(paths[i], new Uint8Array(await files[i].arrayBuffer()), `アプリ: ${baseName(paths[i])} を追加`);
       }
       toast(`${files.length}件アップロードしました`);
       const ex = files.length === 1 && S.cat.exams.find(x => x.files.some(f => f.path === paths[0]));
       location.hash = ex ? href('exam', ex.key) : '#/list';
-    } catch (err) { toast('アップロードできません：' + err.message); btn.disabled = false; btn.textContent = 'GitHubにアップロード'; }
+    });
   };
 
   // 解答・答案
@@ -183,13 +182,11 @@ export function uploadView(el) {
     e.preventDefault();
     const files = [...af.file.files];
     if (!files.length) return;
-    const btn = af.querySelector('button');
-    btn.disabled = true;
-    try {
-      await uploadAnswers(af.key.value, af.type.value, af.q.value, files, (n, t) => { btn.textContent = `アップロード中… ${n}/${t}`; });
+    await whileUploading(af.querySelector('button'), async progress => {
+      await uploadAnswers(af.key.value, af.type.value, af.q.value, files, progress);
       toast('アップロードしました');
       location.hash = href('exam', af.key.value);
-    } catch (err) { toast('アップロードできません：' + err.message); btn.disabled = false; btn.textContent = 'GitHubにアップロード'; }
+    });
   };
 
   el.onclick = e => { const b = e.target.closest('[data-ren]'); if (b) renameDialog(b.dataset.ren); };

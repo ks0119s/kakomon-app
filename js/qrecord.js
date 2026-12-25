@@ -2,7 +2,7 @@
 import { S, qnFor, fieldOf } from './core.js';
 import { splitKey, subjectColor, MATH_FIELDS, fieldVar } from './catalog.js';
 import { RESULT } from './store.js';
-import { esc, toast, dialog, confirmBox, today, md, uid } from './ui.js';
+import { esc, toast, dialog, confirmBox, today, md, uid, formNum } from './ui.js';
 import { briefOf } from './analysis.js';
 import { analysisBlock, nandoDots, essChip } from './problem-parts.js';
 import { href } from './routes.js';
@@ -67,12 +67,11 @@ export async function qDialog(key, n) {
     return;
   }
   const fd = v.fd;
-  const num = k => (fd.get(k) === '' || fd.get(k) == null ? '' : +fd.get(k));
   const result = fd.get('result') || '';
   const hasTry = result || fd.get('score') !== '' || fd.get('minutes') !== '' || fd.get('memo').trim();
   const newField = isMath ? fd.get('field') || field || '' : undefined;
   S.store.addQTry(key, n, isMath && newField !== field ? newField : undefined, hasTry ? {
-    id: uid(), date: fd.get('date') || today(), result, score: num('score'), max: num('max'), minutes: num('minutes'), memo: fd.get('memo').trim(),
+    id: uid(), date: fd.get('date') || today(), result, score: formNum(fd, 'score'), max: formNum(fd, 'max'), minutes: formNum(fd, 'minutes'), memo: fd.get('memo').trim(),
   } : null);
   toast(hasTry ? '記録しました' : '保存しました');
   S.rerender(true);

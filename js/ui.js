@@ -22,6 +22,16 @@ export const kb = n => (n > 1048576 ? (n / 1048576).toFixed(1) + 'MB' : Math.max
 export const ext = p => (p.match(/\.([^./]+)$/)?.[1] || '').toLowerCase();
 export const baseName = p => p.split('/').pop();
 
+// 更新が新しい方の記録（同じなら後ろ）。片方がなければある方
+export const newer = (x, y) => (!x ? y : !y ? x : (y.updatedAt || 0) >= (x.updatedAt || 0) ? y : x);
+// 入力欄の数。空欄は空文字のまま
+export const formNum = (fd, name) => { const v = fd.get(name); return v === '' || v == null ? '' : +v; };
+// 選択肢。list は値の配列（表示を変えるときは [値, 表示]）
+export const options = (list, cur) => list.map(x => {
+  const [v, label] = Array.isArray(x) ? x : [x, x];
+  return `<option value="${esc(v)}"${v === cur ? ' selected' : ''}>${esc(label)}</option>`;
+}).join('');
+
 export function toast(msg, ms = 2800) {
   const t = $('#toast');
   t.textContent = msg;
@@ -53,6 +63,19 @@ export const confirmBox = (msg, okLabel = 'OK') =>
   dialog(`<p class="pre">${esc(msg)}</p>
     <div class="row end"><button class="btn" data-close="">キャンセル</button>
     <button class="btn primary" data-close="ok">${esc(okLabel)}</button></div>`).then(v => v === 'ok');
+
+// アップロードの間はボタンを止めて進み具合を出す。失敗したら知らせて元に戻す
+export async function whileUploading(btn, run) {
+  const label = btn.textContent;
+  btn.disabled = true;
+  try {
+    await run((n, total) => { btn.textContent = `アップロード中… ${n}/${total}`; });
+  } catch (err) {
+    toast('アップロードできません：' + err.message);
+    btn.disabled = false;
+    btn.textContent = label;
+  }
+}
 
 // ブラウザに保存させる
 export function saveBytes(bytes, name, type = 'application/octet-stream') {

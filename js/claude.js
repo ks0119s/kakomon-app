@@ -39,11 +39,12 @@ const GRADING = [
 const B4_RULE = '印刷用に問題のB4 PDFも作る。白黒2値化した圧縮版だけを出力し、大問ごとに作ってから1つのファイルに統合する。';
 
 const list = a => a.map(x => `- ${x}`).join('\n');
+const shortStamp = () => stamp().slice(0, 13); // 出力ファイル名の日時（分まで）
 const safe = s => s.replace(/[\\/:*?"<>|\s]+/g, '');
 
 // ---- 依頼の組み立て（API でも依頼ファイルでも同じ中身を使う） ----
 export function buildAnswerJob({ key, problem, scope, wish }) {
-  const out = `${answerDir(key)}/Claude解答_${stamp().slice(0, 13)}.md`;
+  const out = `${answerDir(key)}/Claude解答_${shortStamp()}.md`;
   const title = examTitle(key);
   const subject = key.split('|')[1];
   const task = `「${title}」の問題PDFを読み、${scope ? `${scope} の` : '全大問の'}解答を作成してください。`;
@@ -57,7 +58,7 @@ export function buildAnswerJob({ key, problem, scope, wish }) {
 export function buildExplainJob({ key, n, inputs, wish }) {
   const subject = key.split('|')[1];
   const title = `${examTitle(key)} 第${n}問`;
-  const out = `${answerDir(key)}/Claude解説_第${n}問_${stamp().slice(0, 13)}.md`;
+  const out = `${answerDir(key)}/Claude解説_第${n}問_${shortStamp()}.md`;
   return {
     type: '詳しい解説', key, title, inputs, outputs: [out],
     task: `「${title}」だけを対象に、詳しい解説を作成してください（他の大問は扱わない）。`,
@@ -82,7 +83,7 @@ export function buildGradeJob({ key, problem, answer, wish }) {
 }
 
 export function buildMockJob({ univ, subject, form, minutes, level, refs, b4, wish }) {
-  const base = `${MOCK_DIR}/${stamp().slice(0, 13)}_${safe(univ)}_${safe(subject)}_予想問題`;
+  const base = `${MOCK_DIR}/${shortStamp()}_${safe(univ)}_${safe(subject)}_予想問題`;
   const outputs = [`${base}.md`, `${base}_解答.md`];
   if (b4) outputs.push(`${base}_B4.pdf`);
   const rules = [
@@ -118,7 +119,7 @@ export function buildFieldJob({ univ, subject, qn, exams }) {
 
 // 苦手分野の演習プリント（オリジナル問題）
 export function buildPracticeJob({ univ, subject, field, count, refs, wish }) {
-  const base = `${MOCK_DIR}/${stamp().slice(0, 13)}_${safe(univ)}_${safe(subject)}_${safe(field)}_演習`;
+  const base = `${MOCK_DIR}/${shortStamp()}_${safe(univ)}_${safe(subject)}_${safe(field)}_演習`;
   return {
     type: '演習プリント', key: '', title: `${univ} ${subject} ${field} 演習プリント`, inputs: refs,
     outputs: [`${base}.md`, `${base}_解答.md`],
@@ -135,7 +136,7 @@ export function buildPracticeJob({ univ, subject, field, count, refs, wish }) {
 // 他大学の類題を探す（数学解説プロジェクト「類題検索方法_改訂版」の手順をこの依頼だけで完結する形にしたもの）
 export function buildSimilarJob({ key, n, sub = '', inputs, card }) {
   const title = `${examTitle(key)} 第${n}問${sub ? `［${sub}］` : ''} の類題`;
-  const out = `${answerDir(key)}/類題_第${n}問${sub ? `_${sub}` : ''}_${stamp().slice(0, 13)}.md`;
+  const out = `${answerDir(key)}/類題_第${n}問${sub ? `_${sub}` : ''}_${shortStamp()}.md`;
   const c = card || {};
   const feat = c.特徴 || {};
   const task = [
@@ -267,7 +268,7 @@ export function ktExplainRules(subject) {
 export function buildKtJob({ key, spec, score, full, wrong, problem, correctPdf }) {
   const [subject, year, kind] = key.split('|');
   const title = ktTitle(key);
-  const out = `解答/共通テスト/${subject}/${year}/Claude解説_${kind}_${stamp().slice(0, 13)}.md`;
+  const out = `解答/共通テスト/${subject}/${year}/Claude解説_${kind}_${shortStamp()}.md`;
   const result = wrong.length ? [
     `採点結果：${score}/${full}点。間違えた問題は次の${wrong.length}問：`,
     ...wrong.map(w => `   - 解答番号${w.q}：自分の解答 ${w.mine || '未入力'}／正解 ${w.correct}`),

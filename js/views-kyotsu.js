@@ -1,7 +1,8 @@
 // 共通テストのページ（#/kt）。中心は「解答を入力して自動採点」と「得点の推移」
 // #/kt 科目ごとの推移 → #/kt/<科目> グラフと得点一覧 → #/kt/<科目|年|区分> 解答欄と結果
-import { S, uploadBytes, uploadText, fileAt, getBytes, refresh } from './core.js';
-import { esc, toast, dialog, confirmBox, baseName, kb, saveBytes, uid, today, md, copyToast } from './ui.js';
+import { S, uploadBytes, uploadText, fileAt, refresh } from './core.js';
+import { esc, toast, dialog, confirmBox, baseName, kb, uid, today, md, copyToast, options, whileUploading } from './ui.js';
+import { fileButtons, download } from './files.js';
 import { href } from './routes.js';
 import { scoreChart, radarSvg, barsHtml } from './charts.js';
 import {
@@ -223,19 +224,14 @@ async function upload(form, subject, fixed) {
   if (new Set(plan.map(x => x.path)).size !== plan.length) return toast('同じ保存先になるファイルがあります。名前を分けてください', 6000);
   const lines = plan.map(x => `${x.file.name}\n　→ ${baseName(x.path)}${fileAt(x.path) ? '（上書き）' : ''}`).join('\n');
   if (!(await confirmBox(`この名前で保存します。\n${lines}`, 'アップロード'))) return;
-  const btn = form.querySelector('button');
-  btn.disabled = true;
-  try {
+  await whileUploading(form.querySelector('button'), async progress => {
     for (let i = 0; i < plan.length; i++) {
-      btn.textContent = `アップロード中… ${i + 1}/${plan.length}`;
+      progress(i + 1, plan.length);
       await uploadBytes(plan[i].path, new Uint8Array(await plan[i].file.arrayBuffer()), `アプリ: ${baseName(plan[i].path)} を追加`);
     }
     toast(`${plan.length}件アップロードしました`);
     S.rerender(true);
-  } catch (err) {
-    toast('アップロードできません：' + err.message);
-    btn.disabled = false; btn.textContent = 'GitHubにアップロード';
-  }
+  });
 }
 
 // ---------- 解答欄の下書き（端末に残すので、PDFを開いて戻っても消えない） ----------
@@ -398,7 +394,7 @@ function examView(el, subject, year, kind) {
   <section>
     <h2>問題と正解</h2>
     ${list.length ? `<ul class="files">${list.map(f => `<li><span class="t">${f.role}<small>${kb(f.size)}</small></span>
-      <span class="acts"><a class="btn" href="${href('file', f.path)}">開く</a><button class="btn" data-dl="${esc(f.path)}">保存</button></span></li>`).join('')}</ul>`
+      <span class="acts">${fileButtons(f)}</span></li>`).join('')}</ul>`
       : '<p class="muted">この回のPDFはまだありません。</p>'}
     ${ROLES.every(r => list.some(f => f.role === r)) ? '' : `<details><summary>PDFを追加する</summary><form id="ktu" class="form upload">
       <div class="row">
@@ -475,11 +471,7 @@ function examView(el, subject, year, kind) {
       el.querySelector('#ms-count').textContent = `${numbersOf(k).filter(n => d.a[n]).length} / ${numbersOf(k).length}`;
       return;
     }
-    if (t.dataset.dl) {
-      try { toast('ダウンロード中…'); saveBytes(await getBytes(t.dataset.dl), baseName(t.dataset.dl), 'application/pdf'); }
-      catch (err) { toast('取得できません：' + err.message); }
-      return;
-    }
+    if (t.dataset.dl) return download(t.dataset.dl);
     const act = t.dataset.act;
     if (act === 'grade') {
       const d = drafts()[key] || draft;

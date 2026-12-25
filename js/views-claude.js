@@ -220,10 +220,11 @@ export function claudeView(el) {
   <section>
     <h2>依頼一覧</h2>
     <ul class="rows" id="reqs"><li class="muted pad">読み込み中…</li></ul>
+    <details id="olds" class="older" hidden><summary></summary><ul class="rows"></ul></details>
   </section>
-  <section>
-    <h2>Claudeの解答・採点</h2>
-    ${claudeFiles.length ? `<ul class="rows">${claudeFiles.slice(0, 30).map(({ key, f, t }) => `<li><a class="row-link" href="${href('file', f.path)}"><span class="t">${esc(examTitle(key))}</span><span class="badge">${esc(t)}</span><span class="meta">${esc(baseName(f.path))}</span></a></li>`).join('')}</ul>` : '<p class="muted">まだありません。</p>'}
+  <section id="others" hidden>
+    <h2>依頼一覧にない解答・採点</h2>
+    <ul class="rows"></ul>
   </section>
   <section>
     <h2>予想問題（模試フォルダ）</h2>
@@ -245,7 +246,6 @@ export function claudeView(el) {
   (async () => {
     const ul = el.querySelector('#reqs');
     const files = S.cat.requests.slice(0, 40);
-    if (!files.length) { ul.innerHTML = '<li class="muted pad">依頼はまだありません。過去問の画面の「解答を作ってもらう」などから依頼できます。</li>'; return; }
     const rows = [];
     for (const f of files) {
       try {
@@ -254,15 +254,30 @@ export function claudeView(el) {
       } catch { rows.push({ f, m: { outputs: [], inputs: [] } }); }
     }
     if (!ul.isConnected) return;
-    ul.innerHTML = rows.map(({ f, m }) => {
+    // 依頼一覧のボタンから開けないファイルだけを下に出す（削除した依頼や、APIで作った解答）
+    const listed = new Set(rows.flatMap(r => r.m.outputs));
+    const rest = claudeFiles.filter(x => !listed.has(x.f.path));
+    const others = el.querySelector('#others');
+    others.hidden = !rest.length;
+    others.querySelector('ul').innerHTML = rest.slice(0, 30).map(({ key, f, t }) => `<li><a class="row-link" href="${href('file', f.path)}"><span class="t">${esc(examTitle(key))}</span><span class="badge">${esc(t)}</span><span class="meta">${esc(baseName(f.path))}</span></a></li>`).join('');
+    if (!rows.length) { ul.innerHTML = '<li class="muted pad">依頼はまだありません。過去問の画面の「解答を作ってもらう」などから依頼できます。</li>'; return; }
+    // 未処理は全部、完了は新しい3件だけ出して、残りはたたむ
+    const shown = [], older = [];
+    let doneCount = 0;
+    for (const { f, m } of rows) {
       const made = m.outputs.filter(p => S.cat.paths.has(p));
       const done = m['状態'] === '完了' || (m.outputs.length && made.length === m.outputs.length);
-      return `<li class="req"><div class="req-main">
+      (done && ++doneCount > 3 ? older : shown).push(`<li class="req"><div class="req-main">
           <span class="t">${esc(m['件名'] || baseName(f.path))}</span>
           <span class="badge ${done ? 's-done' : ''}">${done ? '完了' : '未処理'}</span>
           <span class="meta">${esc(m['種類'] || '')}　${esc(m['依頼日'] || '')}</span></div>
         <div class="acts">${made.map(p => `<a class="btn sm" href="${href('file', p)}">${esc(baseName(p).replace(/\.md$/, ''))}</a>`).join('')}
-          <a class="btn sm" href="${href('file', f.path)}">依頼文</a><button class="btn sm" data-rm="${esc(f.path)}">削除</button></div></li>`;
-    }).join('');
+          <a class="btn sm" href="${href('file', f.path)}">依頼文</a><button class="btn sm" data-rm="${esc(f.path)}">削除</button></div></li>`);
+    }
+    ul.innerHTML = shown.join('');
+    const olds = el.querySelector('#olds');
+    olds.hidden = !older.length;
+    olds.querySelector('summary').textContent = `前の依頼（${older.length}件）`;
+    olds.querySelector('ul').innerHTML = older.join('');
   })();
 }

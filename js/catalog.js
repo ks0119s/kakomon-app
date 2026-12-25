@@ -7,7 +7,6 @@ const ANSWER_DIR = '解答';
 export const MOCK_DIR = '模試';
 const DATA_DIR = 'kakomon-data';
 export const REQ_DIR = `${DATA_DIR}/requests`;
-export const PASS_PATH = `${DATA_DIR}/類題検索の合言葉.txt`; // 類題検索モードの合言葉
 
 const SKIP = [ANSWER_DIR + '/', MOCK_DIR + '/', DATA_DIR + '/', KT_DIR + '/']; // 共通テストは専用のページ
 const YEAR = /(?:19|20)\d{2}/;

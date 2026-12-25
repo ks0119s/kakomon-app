@@ -21,15 +21,6 @@
   - 同じ依頼が未処理なら知らせ、処理済みなら「結果を開く」か「直してほしい点を書いて再依頼」を選ぶ
   - Anthropic の APIキーを設定すれば、その場で作成もできる（利用料は別）
 
-## 類題検索モード（ほかの人に配る用）
-`ruidai/`（`https://<ユーザー名>.github.io/kakomon-app/ruidai/`）は、トークンなしで開ける別のページ。
-分析済みの全大学の問題を選ぶと、「問題と分析」と、大学をまたいだ「類題」が出る。ことば・分野・本質でも探せる。
-
-- 分析と類題は誰でも見られる（`ruidai/data.json`）。記録・PDF・設定には一切触らない
-- 問題文は合言葉で暗号化した `ruidai/texts.enc.json` に入れてあり、合言葉を入れた人だけが読める（PBKDF2-SHA256 + AES-GCM、ブラウザの Web Crypto で開く）。一度入れた合言葉はその端末に残る
-- 過去問管理アプリにログインしている端末では、合言葉なしで非公開リポジトリから問題文を読む
-- 作り直し：`python3 tools/build_ruidai.py <非公開リポジトリのパス>`（合言葉は非公開リポジトリの `kakomon-data/類題検索の合言葉.txt`。暗号化に cryptography が要る）
-
 ## データの置き場所（非公開リポジトリ）
 | 場所 | 中身 |
 | --- | --- |
@@ -40,7 +31,7 @@
 | `kakomon-data/kyotsu.json` | 共通テストの得点と間違いの記録 |
 | `kakomon-data/kyotsu-keys.json` | 共通テストの正解と配点（自動採点のもと） |
 | `kakomon-data/records.json` | 演習記録 |
-| `<大学>/数学/分析データ/` | Claude が作った問題分析（本質・類題カード）。類題検索モードのもと |
+| `<大学>/数学/分析データ/` | Claude が作った問題分析（本質・類題カード） |
 | `kakomon-data/requests/` | Claude への依頼 |
 | `kakomon-data/fields.json` | 数学の出題分野（Claude が分類） |
 | `CLAUDE.md` | Claude が依頼を処理するときの説明書 |
@@ -64,7 +55,7 @@
 | `kyotsu.js` / `views-kyotsu.js` | 共通テストの記録・集計／画面 |
 | `stats.js` | 記録の集計（成績・分野別の得点率・次に解く1題） |
 | `analysis.js` | 問題分析の読み方と類題の探し方（計算だけ） |
-| `problem-parts.js` | 問題分析の表示部品（分析ページ・類題の一覧・問題文）。類題検索モードと共用 |
+| `problem-parts.js` | 問題分析の表示部品（分析ページ・類題の一覧・問題文） |
 | `qrecord.js` | 大問ごとの記録（記録ダイアログ・大問の一覧） |
 | `views-home.js` | 初期設定・ホーム・英語のページ |
 | `views-subject.js` | 教科のページ（数学の大問マップ・分野別の得点率） |
@@ -72,7 +63,6 @@
 | `views-problem.js` | 1問の分析ページ（自分用） |
 | `views-claude.js` / `claude.js` / `claudemd.js` | Claude への依頼の画面と、依頼文・CLAUDE.md の中身 |
 | `views-upload.js` / `views-settings.js` | アップロード／設定 |
-| `share.js` | 類題検索モード（`ruidai/`） |
 | `ui.js` / `charts.js` / `pdfview.js` / `md.js` / `libs.js` | 画面の小道具・グラフ・PDF表示・Markdown表示・ライブラリの読み込み |
 
 ## 使っているライブラリ

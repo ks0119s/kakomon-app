@@ -141,7 +141,7 @@ async function confirmResend(job, same) {
 
 async function promptDialog(title, text = claudePrompt(S.cfg.repo), hint = '') {
   await dialog(`<h2>${esc(title)}</h2>
-    <p>Claude（GitHub連携のできる画面）で次の文を送ると、依頼が処理されて結果がアプリに表示されます。「Claudeを開く」なら文は入力済みなので、送るだけです。</p>
+    <p>自動処理が終わると、結果がアプリに表示されます。始まらないときは、Claude（GitHub連携のできる画面）で次の文を送ります。「Claudeを開く」なら文は入力済みです。</p>
     ${hint ? `<p>${esc(hint)}</p>` : ''}
     <pre class="prompt">${esc(text)}</pre>
     <div class="row end">
@@ -221,7 +221,7 @@ export function claudeView(el) {
       <button class="btn" data-act="mock">予想問題を作ってもらう</button>
     </div>
     <details class="about"><summary>説明と依頼の文</summary>
-      <p>アプリの依頼は <code>${esc(REQ_DIR)}/</code> に保存されます。Claude に下の文を送ると、未処理の依頼をまとめて処理して GitHub に結果を保存します。</p>
+      <p>アプリの依頼は <code>${esc(REQ_DIR)}/</code> に保存されます。自動処理を設定していれば、保存すると処理が始まります。そうでないときや始まらないときは、Claude に下の文を送ると、未処理の依頼をまとめて処理して GitHub に結果を保存します。</p>
       <pre class="prompt">${esc(claudePrompt(S.cfg.repo))}</pre>
       ${S.cfg.apiKey ? '' : '<p class="muted">設定で Anthropic の APIキーを入れると、その場で作る「今すぐ作る（API）」も使えます（API利用料は別にかかります）。</p>'}
     </details>

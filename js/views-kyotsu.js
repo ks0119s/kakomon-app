@@ -269,11 +269,19 @@ function sheetHtml(k, draft, hasTries) {
 const EXTRA_HINT = '正解した問題も解説してほしいときは、文の最後の行に番号を書き足してから送ります。';
 const ASK_HINT = '正解した問題の解説も、頼むときに番号を入れると足せます。';
 
+// 依頼した時刻と、そこから何分たったか
+function sinceText(since) {
+  const d = new Date(since), min = Math.max(0, Math.floor((Date.now() - since) / 60000));
+  const ago = min < 60 ? `${min}分` : min < 1440 ? `${Math.floor(min / 60)}時間${min % 60}分` : `${Math.floor(min / 1440)}日`;
+  return `依頼した時刻 ${d.getMonth() + 1}/${d.getDate()} ${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}（${ago}経過）。できるまでの目安は2〜10分です。`;
+}
+
 function askHtml(key, nWrong, asked, hasProblem) {
   const link = claudeLink(S.cfg.repo, ktPrompt(S.cfg.repo, key));
   const open = asked.explain ? `<a class="btn primary" href="${href('file', asked.explain.path)}">解説を読む</a>` : '';
   if (asked.pending) return `<div class="ms-ask">
     <p>依頼を保存しました。自動処理が終わると、解説と分類が入ります。始まらないときは Claude に文を送ります。</p>
+    ${asked.since ? `<p data-since="${asked.since}">${sinceText(asked.since)}</p>` : ''}
     <div class="row">
       <button type="button" class="btn primary" data-act="reload">反映を確かめる</button>
       <a class="btn" href="${esc(link)}" target="_blank" rel="noopener">Claudeを開く（文は入力済み）</a>
@@ -451,6 +459,14 @@ function examView(el, subject, year, kind) {
       });
       toast('保存しました');
     };
+  }
+
+  // 経過時間は開いている間も進める（画面が描き直されたら止める）
+  const since = el.querySelector('[data-since]');
+  if (since) {
+    const timer = setInterval(() => {
+      if (since.isConnected) since.textContent = sinceText(+since.dataset.since); else clearInterval(timer);
+    }, 20000);
   }
 
   const redraw = target => {

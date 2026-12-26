@@ -340,7 +340,10 @@ export function ktAsked(key, requests, explains) {
   const at = p => p.split('/').pop().match(/\d{8}-\d{4}/)?.[0] || '';
   const mine = explains.filter(f => f.path.split('/').pop().startsWith(`Claude解説_${kind}_`));
   const req = requests.find(f => f.path.endsWith(`_${safe(KT_JOB)}_${safe(ktTitle(key)).slice(0, 40)}.md`));
-  return { explain: mine[0] || null, pending: !!req && !mine.some(f => at(f.path) >= at(req.path)) };
+  const pending = !!req && !mine.some(f => at(f.path) >= at(req.path));
+  // 依頼した時刻はファイル名の先頭（依頼した端末の時刻）
+  const m = pending && req.path.split('/').pop().match(/^(\d{4})(\d\d)(\d\d)-(\d\d)(\d\d)(\d\d)/);
+  return { explain: mine[0] || null, pending, since: m ? new Date(m[1], m[2] - 1, m[3], m[4], m[5], m[6]).getTime() : null };
 }
 
 export function buildFreeJob({ text, inputs }) {

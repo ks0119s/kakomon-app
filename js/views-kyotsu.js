@@ -7,7 +7,7 @@ import { href } from './routes.js';
 import { scoreChart, radarSvg, barsHtml } from './charts.js';
 import {
   KT_SUBJECTS, KINDS, ROLES, KT_FULL, ktKey, ktPath, parseKtName, ktFiles, itemsOf, ktYears, countBy, partRows, circled,
-  liveTries, scoreOf, grade, numbersOf, applyTry, removeTry, scoredExams, statsOf, splitClassReply, applyClass, rateStats, weakPoints, themesOf, KT_DIR,
+  liveTries, scoreOf, subjectsOf, moveSubject, grade, numbersOf, applyTry, removeTry, scoredExams, statsOf, splitClassReply, applyClass, rateStats, weakPoints, themesOf, KT_DIR,
 } from './kyotsu.js';
 import { buildKtJob, ktAsked, ktPrompt, claudeLink } from './claude.js';
 import { submitJob } from './views-claude.js';
@@ -20,6 +20,7 @@ const hasQ = list => (list || []).some(f => f.role === '問題');
 export function ktView(el, arg) {
   const [subject, year, kind] = String(arg || '').split('|');
   if (!KT_SUBJECTS[subject]) return homeView(el);
+  sorting = false;
   if (+year) return examView(el, subject, +year, kind === '追試' ? '追試' : '本試');
   return subjectView(el, subject);
 }
@@ -60,14 +61,29 @@ const statLine = subject => {
   return st.n ? `平均 <b>${st.avg}</b>　最高 <b>${st.best}</b>　${st.n}回　<small>${KT_FULL[subject]}点満点</small>` : 'まだ得点がありません';
 };
 
+let sorting = false; // 科目の並び替え中
+
 function homeView(el) {
-  el.innerHTML = `<div class="kt-page">
-  <header class="kt-top"><h1>共通テスト</h1></header>
-  ${Object.keys(KT_SUBJECTS).map(s => `<section><a class="kt-card" href="${ktHref(s)}">
+  const list = subjectsOf(data());
+  const card = s => `<section><a class="kt-card" href="${ktHref(s)}">
     <div class="kt-cardhead"><h2>${s}</h2><p>${statLine(s)}</p></div>
     ${statsOf(data(), s).n ? `<div class="chart kt-chart mini" data-s="${s}"></div>` : ''}
-  </a></section>`).join('')}</div>`;
-  for (const box of el.querySelectorAll('[data-s]')) scoreChart(box, byYear(box.dataset.s, false));
+  </a></section>`;
+  const move = (s, step, mark, off) => `<button type="button" class="btn" data-s="${s}" data-move="${step}" aria-label="${s}を${step < 0 ? '上' : '下'}へ"${off ? ' disabled' : ''}>${mark}</button>`;
+  const row = (s, i) => `<li><span>${s}</span>${move(s, -1, '↑', i === 0)}${move(s, 1, '↓', i === list.length - 1)}</li>`;
+  el.innerHTML = `<div class="kt-page">
+  <header class="kt-top kt-head"><h1>共通テスト</h1>
+    <button type="button" class="btn sm" data-act="sort">${sorting ? '完了' : '並び替え'}</button></header>
+  ${sorting ? `<section><ol class="kt-sort">${list.map(row).join('')}</ol></section>` : list.map(card).join('')}</div>`;
+  for (const box of el.querySelectorAll('.chart[data-s]')) scoreChart(box, byYear(box.dataset.s, false));
+  el.onclick = e => {
+    const t = e.target.closest('button');
+    if (!t) return;
+    if (t.dataset.act === 'sort') sorting = !sorting;
+    else if (t.dataset.move) S.kt.mutate(d => moveSubject(d, t.dataset.s, +t.dataset.move));
+    else return;
+    S.rerender(true);
+  };
 }
 
 // ---------- 分析の表（黒一色） ----------

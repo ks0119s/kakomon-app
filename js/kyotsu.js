@@ -105,6 +105,17 @@ export function ktFiles(files) {
 // ---------- 記録 ----------
 const empty = () => ({ version: 1, exams: {}, items: {} });
 
+// 科目の並び順（data.order。変えた時刻は data.orderAt）。一覧にない科目は元の順で後ろに足す
+export const subjectsOf = data => [...new Set([...(data.order || []), ...Object.keys(KT_SUBJECTS)])].filter(s => KT_SUBJECTS[s]);
+export function moveSubject(data, subject, step) {
+  const list = subjectsOf(data);
+  const i = list.indexOf(subject), j = i + step;
+  if (i < 0 || j < 0 || j >= list.length) return;
+  [list[i], list[j]] = [list[j], list[i]];
+  data.order = list;
+  data.orderAt = Date.now();
+}
+
 // 生きている採点（古い順。id は作った時刻の順に並ぶ）
 export const liveTries = e => (e?.tries || []).filter(t => !t.deleted).sort((a, b) => a.id.localeCompare(b.id));
 // その回の得点：採点があれば最後の採点、なければ手で入れた点
@@ -131,6 +142,8 @@ function merge(a, b) {
   const out = empty();
   for (const k of new Set([...Object.keys(a.exams), ...Object.keys(b.exams)])) out.exams[k] = mergeExam(a.exams[k], b.exams[k]);
   for (const k of new Set([...Object.keys(a.items), ...Object.keys(b.items)])) out.items[k] = newer(a.items[k], b.items[k]);
+  const o = (a.orderAt || 0) > (b.orderAt || 0) ? a : b.order ? b : a; // 並び順は後に変えた方
+  if (o.order) { out.order = o.order; out.orderAt = o.orderAt; }
   return out;
 }
 

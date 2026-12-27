@@ -135,7 +135,7 @@ function analysis(subject) {
     if (wrong.length) blocks.push(['誤答の分野が正解と違った', breakdown(wrong, 'wrongField', spec.dims.find(d => d.k === 'field').opts)]);
   }
   const topics = spec.topic ? items.filter(x => x.topic) : [];
-  const dim = spec.dims[0]; // 世界史は時代、生物基礎・化学基礎は分野の順に並べる
+  const dim = spec.dims[0]; // 日本史・世界史は時代、生物基礎・化学基礎は分野の順に並べる
   const rank = x => (dim.opts.indexOf(x[dim.k]) + 1) || 99;
   const part = rate.exams && rate.exams < exams.length;
   return `<p class="kt-total">間違い ${items.length}問（${exams.length}回分${rate.exams && !part ? `・全${rate.n}問の${pct(rate)}` : ''}）</p>
@@ -181,7 +181,7 @@ function subjectView(el, subject) {
     </section>
     <section>
       <h2>得点一覧</h2>
-      <p class="muted">回を押すと、解答を入力できます。2020年度まではセンター試験です。</p>
+      <p class="muted">回を押すと、解答を入力できます。${(KT_SUBJECTS[subject].firstYear || 0) > 2020 ? '' : '2020年度まではセンター試験です。'}</p>
       <table class="kt-tbl kt-years">
         <thead><tr><th>年度</th><th>本試</th><th>追試</th></tr></thead>
         <tbody>${years.map(y => `<tr><th scope="row">${y}</th>${KINDS.map(k => cell(y, k)).join('')}</tr>`).join('')}</tbody>

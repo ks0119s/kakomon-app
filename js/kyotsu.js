@@ -9,7 +9,7 @@ export const KT_DIR = '共通テスト';
 export const KINDS = ['本試', '追試'];
 export const ROLES = ['問題', '正解'];
 export const KEY_PATH = 'kakomon-data/kyotsu-keys.json';
-export const KT_FULL = { 世界史: 100, 生物基礎: 50, 化学基礎: 50 }; // 満点
+export const KT_FULL = { 世界史: 100, 日本史: 100, 生物基礎: 50, 化学基礎: 50 }; // 満点
 const FIRST_YEAR = 2015, LAST_YEAR = 2026; // ファイルがなくても表に出す年度
 
 const SCIENCE_CAUSES = ['知識の取り違え', '条件の読み落とし', '計算ミス', '資料の読み違い'];
@@ -17,6 +17,17 @@ const SCIENCE_CAUSES = ['知識の取り違え', '条件の読み落とし', '�
 const CHEM_CAUSES = ['知識の取り違え', '条件の読み落とし', '立式の誤り', '計算ミス', '資料の読み違い'];
 
 export const KT_SUBJECTS = {
+  日本史: {
+    color: 'var(--kt)', qLabel: '問', topic: true, wrongField: true, firstYear: 2021,
+    topicNote: '正解の選択肢と選んだ誤答の両方を見て、何を取り違えたかが分かる具体的な用語で書く（例：荘園整理令の時期、寄生地主制の成立）。「中世の文化」のような広い書き方はしない。', topicEx: '荘園整理令の時期',
+    themes: ['政治・制度', '土地・税', '交易・産業・経済', '外交・戦争', '宗教・思想', '文化・学問・美術', '人物の業績', '史料・図版の読み取り', '年代の順番'],
+    themeNote: '1つ目は正解の選択肢の事柄で選ぶ。2つ目は、史料や図版の読み取りで決まる問題なら「史料・図版の読み取り」、時期や前後関係で決まる問題（cause が時期のずれのもの）なら「年代の順番」。どちらでもなければ1つだけ。',
+    causes: ['知識の取り違え', '時期のずれ', '条件の読み落とし', '資料の読み違い'],
+    dims: [
+      { k: 'era', label: '時代', opts: ['原始・古代', '中世', '近世', '近代', '現代', '複数時代'] },
+      { k: 'field', label: '分野', opts: ['政治', '外交', '社会経済', '文化史'] },
+    ],
+  },
   世界史: {
     color: 'var(--kt)', qLabel: '問', topic: true, wrongField: true,
     topicNote: '正解の選択肢と選んだ誤答の両方を見て、何を取り違えたかが分かる具体的な用語で書く（例：シトー修道会の開墾、ポーランドの戦間期と冷戦期）。「中世の文化」のような広い書き方はしない。', topicEx: 'シトー修道会の開墾',
@@ -50,7 +61,7 @@ export const KT_SUBJECTS = {
   },
 };
 
-const subjectOfFolder = s => (/世界史|歴史総合/.test(s) ? '世界史' : /生物/.test(s) ? '生物基礎' : /化学/.test(s) ? '化学基礎' : '');
+const subjectOfFolder = s => (/日本史/.test(s) ? '日本史' : /世界史|歴史総合/.test(s) ? '世界史' : /生物/.test(s) ? '生物基礎' : /化学/.test(s) ? '化学基礎' : '');
 
 export const ktKey = (subject, year, kind) => `${subject}|${year}|${kind}`;
 export const ktPath = (subject, year, kind, role) => `${KT_DIR}/${subject}/共通テスト${year}_${subject}_${kind}_${role}.pdf`;
@@ -136,7 +147,7 @@ export const itemsOf = (data, prefix) => Object.values(data.items)
 // 表に出す年度（新しい順）
 export function ktYears(subject, files, data) {
   const ys = new Set();
-  for (let y = FIRST_YEAR; y <= LAST_YEAR; y++) ys.add(y);
+  for (let y = KT_SUBJECTS[subject].firstYear || FIRST_YEAR; y <= LAST_YEAR; y++) ys.add(y);
   for (const key of [...files.keys(), ...Object.values(data.items).filter(x => !x.deleted).map(x => x.exam), ...Object.keys(data.exams)]) {
     const [s, y] = String(key).split('|');
     if (s === subject && +y) ys.add(+y);

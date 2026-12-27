@@ -226,6 +226,13 @@ const KT_EXPLAIN = {
     numbers: '原子量、定数、物質量の換算、単位など。覚える化学式・反応式も示す',
   }),
 };
+KT_EXPLAIN.日本史 = {
+  steps: KT_EXPLAIN.世界史.steps.map(x => x.replace('王朝の交替', '政権の交替')),
+  more: [
+    '関連知識は、正答か誤答かを問わず多めに書く（それぞれ箇条書きで4点以上が目安）。年代、地理的な位置、背景と影響、前後の流れ、同じ時期の他の出来事、関係する人物・用語など。史料の問題は、決め手になる語句と読み取り方も書く。',
+    '表は毎回作らなくてよい。比べる項目が多くて表のほうが見やすいときだけ使う。',
+  ],
+};
 // 調べるときに参照する資料。Drive や Web を開ける依頼のときだけ入れる（API で作るときは開けない）
 const KT_REFER = {
   世界史: [
@@ -237,10 +244,10 @@ const KT_REFER = {
     ].join('\n'),
   ],
 };
-// 正解PDFと同じ呼び方（世界史は2025年度から科目が変わった）
+// 正解PDFと同じ呼び方（世界史・日本史は2025年度から科目が変わった）
 export const ktExamName = key => {
   const [subject, year, kind] = key.split('|');
-  const name = subject !== '世界史' ? subject : +year >= 2025 ? '歴史総合・世界史探究' : '世界史B';
+  const name = !['世界史', '日本史'].includes(subject) ? subject : +year >= 2025 ? `歴史総合・${subject}探究` : `${subject}B`;
   return `${year}年度の${name}・${kind}験`;
 };
 export function ktExplainRules(subject) {

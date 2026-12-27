@@ -287,7 +287,7 @@ export function buildKtJob({ key, spec, score, full, wrong, problem, correctPdf 
   const classes = [
     ...spec.dims.map(d => `${d.k}（${d.label}）：次から1つ → ${d.opts.join('／')}`),
     ...(spec.topic ? [`topic（内容）：何を問う問題かを20字以内で書く。${spec.topicNote || ''}`] : []),
-    ...(spec.themes ? [`theme（まとまり）：間違いの種類。次から1つか2つを選び、2つのときは「/」でつなぐ → ${spec.themes.join('、')}。${spec.themeNote || '間違いの核心に近い順に書く。'}`] : []),
+    ...(spec.themes ? [`theme（まとまり）：間違いの種類。${spec.themeMax === 1 ? '次から1つだけ選ぶ' : '次から1つか2つを選び、2つのときは「/」でつなぐ'} → ${spec.themes.join('、')}。${spec.themeNote || '間違いの核心に近い順に書く。'}`] : []),
     ...(spec.wrongField ? ['wrongField：選んだ誤答の分野が正解の分野（field）と違うときだけ、field の選択肢から1つ。'] : []),
     `cause（原因）：問題と選んだ誤答から推定して、次から1つ → ${spec.causes.join('／')}。未入力の番号と、推定できないものは空にする。`,
     ...(spec.classNotes || []),
@@ -296,7 +296,7 @@ export function buildKtJob({ key, spec, score, full, wrong, problem, correctPdf 
   const tagRule = [
     `全問の分類：正解した問題も含めて、この回のすべての解答番号に ${spec.dims.map(d => d.label).join('・')} を付け、kakomon-data/kyotsu.json の exams["${key}"].tags に入れる（出題のうち何問落としたかを数えるため）。`,
     `  - 形は {"解答番号": "${spec.dims.map(d => d.opts[0]).join('/')}"}。値は ${dims.join('/')} の順に「/」でつなぎ、名前はこの依頼にある分類の一覧から選ぶ。`,
-    '  - 正解の選択肢が扱う事柄で決める（大問のテーマやリード文では決めない）。誤っているものを選ぶ問題は、正解の誤文が扱う事柄で決める。間違えた問題は items の分類と同じ値にする。',
+    '  - 正解の選択肢が扱う事柄で決める（大問のテーマやリード文では決めない）。誤っているものを選ぶ問題は、正解の誤文が扱う事柄で決める。間違えた問題は items の分類と同じ値にする。この依頼に科目ごとの分け方の決まりがあれば、それを優先する。',
     '  - 解説のために問題PDFを読むときに一緒に決め、読み直さない。内容と原因は、正解した問題には付けない。tags が全番号分あれば何もしない。exams のほかの項目は変えない。',
   ].join('\n');
   const sonnet = 'この依頼は、解説も分類も Sonnet で行う。Sonnet 以外のモデルで動いているときは、Agent ツールで model: "sonnet" のサブエージェントにこの依頼ファイルのパスを渡し、問題PDFを読むところから記録の書き込みまで任せる（自分では問題PDFを読まない）。自分は、JSON として読めることと番号の抜けを確かめて、コミットとプッシュをする。';
@@ -336,6 +336,7 @@ export function buildKtJob({ key, spec, score, full, wrong, problem, correctPdf 
     ...job,
     task: `${only}\n番号がどこにも書かれていなければ、解説は書かずに、次の「全問の分類」だけを行ってください。`,
     rules: [sonnet, ...explain, ...refer, extra, tagRule, `分類の名前の一覧：\n${spec.dims.map(d => `  - ${d.k}（${d.label}）：${d.opts.join('／')}`).join('\n')}`,
+      ...(spec.classNotes || []),
       'kakomon-data/kyotsu.json はアプリも書き換えるので、直前に git pull する。直した exams の updatedAt を今の時刻（ミリ秒）にし、保存後に JSON として読めることを確かめる。'],
     apiTask: only, apiRules: explain,
   };

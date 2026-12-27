@@ -20,12 +20,20 @@ export const KT_SUBJECTS = {
   日本史: {
     color: 'var(--kt)', qLabel: '問', topic: true, wrongField: true, firstYear: 2021,
     topicNote: '正解の選択肢と選んだ誤答の両方を見て、何を取り違えたかが分かる具体的な用語で書く（例：荘園整理令の時期、寄生地主制の成立）。「中世の文化」のような広い書き方はしない。', topicEx: '荘園整理令の時期',
-    themes: ['政治・制度', '土地・税', '交易・産業・経済', '外交・戦争', '宗教・思想', '文化・学問・美術', '人物の業績', '史料・図版の読み取り', '年代の順番'],
-    themeNote: '1つ目は正解の選択肢の事柄で選ぶ。2つ目は、史料や図版の読み取りで決まる問題なら「史料・図版の読み取り」、時期や前後関係で決まる問題（cause が時期のずれのもの）なら「年代の順番」。どちらでもなければ1つだけ。',
+    themes: ['政権・政争・事件', '法令・官制', '土地・税・農村', '商業・貨幣・都市', '近代産業・財政', '条約・戦争', '宗教・思想', '美術・文学・学問', '民衆運動・教育・暮らし'],
+    themeMax: 1,
+    themeNote: '正解の選択肢の事柄で選ぶ。',
     causes: ['知識の取り違え', '時期のずれ', '条件の読み落とし', '資料の読み違い'],
     dims: [
-      { k: 'era', label: '時代', opts: ['原始・古代', '中世', '近世', '近代', '現代', '複数時代'] },
+      { k: 'era', label: '時代', opts: ['原始・古代', '中世', '近世', '幕末・明治', '大正・昭和戦前', '戦後', '複数時代', '歴史総合'] },
       { k: 'field', label: '分野', opts: ['政治', '外交', '社会経済', '文化史'] },
+      { k: 'type', label: '型', opts: ['知識', '年代の順番', '資料の読み取り'] },
+    ],
+    // Claude への依頼の文に入れる、分け方の決まり（全問の分類にも使う）
+    classNotes: [
+      'era の目安：原始・古代は平安時代まで（院政期から中世）、近世は織田信長の上洛からペリー来航の前まで、幕末・明治はペリー来航から1912年まで、大正・昭和戦前は1945年の敗戦まで、戦後はそれより後。',
+      '2025年度からの第1問（歴史総合）は、日本の出来事を問う問題も含めて、era をすべて「歴史総合」にする（field と type はほかの問題と同じように決める）。2024年度までの日本史Bには「歴史総合」を使わない。',
+      'type：資料（史料・図版・地図・グラフ・表）を読まないと決まらない選択肢が1つでもあれば資料の読み取り。並べ替えや、時期・前後関係だけで決まる問題は年代の順番。それ以外は知識。会話文や資料が付いていても、読まずに知識だけで解ける問題は知識。',
     ],
   },
   世界史: {
@@ -370,7 +378,7 @@ export function applyClass(data, examKey, list, now = Date.now()) {
     const fill = (k, v) => { if (!next[k] && v) { next[k] = v; changed = true; return true; } return false; };
     for (const d of spec.dims) fill(d.k, d.opts.includes(c[d.k]) ? c[d.k] : '');
     if (spec.topic) fill('topic', typeof c.topic === 'string' ? c.topic.trim().slice(0, 40) : '');
-    if (spec.themes) fill('theme', [...new Set([].concat(c.theme || []).flatMap(t => String(t).split('/')).map(t => t.trim()))].filter(t => spec.themes.includes(t)).slice(0, 2).join('/'));
+    if (spec.themes) fill('theme', [...new Set([].concat(c.theme || []).flatMap(t => String(t).split('/')).map(t => t.trim()))].filter(t => spec.themes.includes(t)).slice(0, spec.themeMax || 2).join('/'));
     if (spec.wrongField && fields.includes(c.wrongField) && c.wrongField !== next.field) fill('wrongField', c.wrongField);
     if (it.mine && fill('cause', spec.causes.includes(c.cause) ? c.cause : '')) next.causeGuess = true;
     if (changed) { data.items[id] = { ...next, updatedAt: now }; n++; }

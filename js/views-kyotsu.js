@@ -530,7 +530,7 @@ async function itemDialog(subject, key, item) {
       <div class="row">${spec.dims.map(d => select(d.k, d.label, d.opts, x[d.k])).join('')}${select('cause', '原因', spec.causes, x.cause)}</div>
       ${spec.wrongField ? select('wrongField', '選んだ誤答の分野（正解と違うときだけ）', spec.dims.find(d => d.k === 'field').opts, x.wrongField) : ''}
       ${spec.topic ? `<label>内容<input name="topic" value="${esc(x.topic || '')}" placeholder="例：${esc(spec.topicEx || '抗体を産生する細胞')}"></label>` : ''}
-      ${spec.themes ? `<div class="row">${[0, 1].map(i => select(`theme${i + 1}`, `まとまり${i + 1}`, spec.themes, themesOf(x)[i])).join('')}</div>` : ''}
+      ${spec.themes ? `<div class="row">${(spec.themeMax === 1 ? [0] : [0, 1]).map(i => select(`theme${i + 1}`, `まとまり${spec.themeMax === 1 ? '' : i + 1}`, spec.themes, themesOf(x)[i])).join('')}</div>` : ''}
       <label>メモ（任意）<textarea name="note" rows="2">${esc(x.note || '')}</textarea></label>
       <div class="row end">
         ${item ? '<button type="button" class="btn" data-close="del">削除</button>' : ''}

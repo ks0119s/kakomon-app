@@ -28,6 +28,11 @@ for (const s of ['日本史', '世界史', '地理', '政治経済', '倫理']) 
 for (const s of ['現代文', '古文', '漢文']) RULES[s] = RULES.国語;
 const TEX_RULE = '温度は数式にせず「0 ℃」のように ℃ の文字で書く。数式はアプリの KaTeX で表示できる命令だけを使う（化学式の ce は使える。siunitx などの拡張は使わない）。';
 const DEFAULT_RULE = ['各設問に「解答例」と「解説」を書く。'];
+// 解説の図・表・グラフ・地図。FIG_DRAW は手元でファイルを作れる依頼用、API で作るときは地図の道具が使えない
+const FIG_USE = '理解の助けになるときは、図・表・グラフを使ってよい（飾りには使わない）。比較や対応は表、流れや関係は図や矢印、関数や図形はグラフや図にする。色は黒だけ（共通テストの解説は黒と赤）。';
+const FIG_SVG = '図とグラフは SVG で直接書く：<svg class="zu" width="360" height="240" viewBox="0 0 360 240"> の形で、前後に空行を入れ、SVG の中には空行を入れない。線と文字の色は currentColor（塗らない図形は fill="none"）、赤は <g class="c-red"> で囲む。style 属性と数式の $ は使わない。';
+const FIG_DRAW = [FIG_USE, FIG_SVG,
+  '地図は積極的に使う（特に世界史：領域の範囲、交易路や遠征の経路、都市や戦場の位置が問われる番号、位置を知ると区別しやすい番号）。海岸線は手で描かず、出力ファイルに ```chizu のブロックを書いて python3 分析ツール/chizu.py <出力ファイル> を実行する（書き方は分析ツール/chizu.py の先頭）。「注意」が出たら、座標や side を直してブロックから作り直す。'];
 const rulesFor = subject => [...(RULES[subject] || DEFAULT_RULE), '出力は Markdown（見出しと箇条書き）。装飾はしない。', TEX_RULE];
 
 const GRADING = [
@@ -50,7 +55,7 @@ export function buildAnswerJob({ key, problem, scope, wish }) {
   const task = `「${title}」の問題PDFを読み、${scope ? `${scope} の` : '全大問の'}解答を作成してください。`;
   return {
     type: '解答作成', key, title, inputs: [problem], outputs: [out],
-    task, rules: rulesFor(subject), wish,
+    task, rules: [...rulesFor(subject), ...FIG_DRAW], wish,
   };
 }
 
@@ -64,8 +69,8 @@ export function buildExplainJob({ key, n, inputs, wish }) {
     task: `「${title}」だけを対象に、詳しい解説を作成してください（他の大問は扱わない）。`,
     rules: [
       ...rulesFor(subject),
+      ...FIG_DRAW,
       '解説は詳しく書く：方針が浮かぶ理由、各変形の意図、つまずきやすい点、別解、この問題から持ち帰る考え方まで触れる。',
-      '必要であれば図やグラフを積極的に用いる（Markdown の中に SVG か、文字で描いた図で示し、図の説明も添える）。',
       '入力にある分析データ・問題文がある場合は、問題文は正確に読み取って使い、分析と矛盾しないようにする。',
     ],
     wish,
@@ -308,6 +313,7 @@ export function buildKtJob({ key, spec, score, full, wrong, problem, correctPdf 
     rules: [
       sonnet,
       ...explain,
+      ...FIG_DRAW,
       ...refer,
       '分類は kakomon-data/kyotsu.json に入れる。アプリも同じファイルを書き換えるので、直前に git pull する。',
       `items のキー「${key}|解答番号」の記録だけを直す。記録がない番号と deleted: true の番号は解説だけ書き、記録は足さない・戻さない。`,
@@ -322,6 +328,7 @@ export function buildKtJob({ key, spec, score, full, wrong, problem, correctPdf 
     apiTask: `「${title}」の採点結果をもとに、間違えた問題の解説と分類を作ってください。\n${using}\n${result}`,
     apiRules: [
       ...explain,
+      FIG_USE, FIG_SVG,
       '解説をすべて書いたあとに「===分類===」だけの行を置き、その後に JSON の配列だけを書く（説明やコードの囲みは付けない）。',
       '配列は1つの番号ごとに1要素で、{"q": 解答番号の数値, …} の形。間違えた番号に入れる項目は次のとおり。',
       ...classes,
@@ -335,10 +342,10 @@ export function buildKtJob({ key, spec, score, full, wrong, problem, correctPdf 
   return {
     ...job,
     task: `${only}\n番号がどこにも書かれていなければ、解説は書かずに、次の「全問の分類」だけを行ってください。`,
-    rules: [sonnet, ...explain, ...refer, extra, tagRule, `分類の名前の一覧：\n${spec.dims.map(d => `  - ${d.k}（${d.label}）：${d.opts.join('／')}`).join('\n')}`,
+    rules: [sonnet, ...explain, ...FIG_DRAW, ...refer, extra, tagRule, `分類の名前の一覧：\n${spec.dims.map(d => `  - ${d.k}（${d.label}）：${d.opts.join('／')}`).join('\n')}`,
       ...(spec.classNotes || []),
       'kakomon-data/kyotsu.json はアプリも書き換えるので、直前に git pull する。直した exams の updatedAt を今の時刻（ミリ秒）にし、保存後に JSON として読めることを確かめる。'],
-    apiTask: only, apiRules: explain,
+    apiTask: only, apiRules: [...explain, FIG_USE, FIG_SVG],
   };
 }
 

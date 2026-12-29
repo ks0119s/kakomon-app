@@ -378,6 +378,9 @@ article.md blockquote { margin: 0 0 12px; padding: 4px 14px; border-left: 4px so
 article.md .katex-display { overflow-x: auto; overflow-y: hidden; padding: 6px 0; }
 .md .tex-long { display: inline-block; max-width: 100%; overflow-x: auto; overflow-y: hidden; vertical-align: bottom; }
 article.md > svg, article.md p > svg, article.md img { max-width: 100%; height: auto; }
+/* 解説の図と地図（class="zu"）。色は文字色（黒）と赤（.c-red）だけ。地図の文字は線と重なっても読めるように縁どる */
+.md svg.zu { display: block; width: auto; max-width: 100%; height: auto; margin: 14px auto 4px; font-family: var(--jp); line-height: 1.2; }
+.md svg.zu .zu-t { paint-order: stroke; stroke: var(--bg); stroke-width: 3px; stroke-linejoin: round; }
 /* 再発防止：折り返せないものがあっても画面全体は横に広げない（広がるとスマホの表示が崩れる）。文章の中は指で横にスクロールできる */
 .md { overflow-x: auto; }
 main { overflow-x: clip; }

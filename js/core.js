@@ -5,7 +5,7 @@ import { buildCatalog, normalizeField } from './catalog.js';
 import { KT_SPEC, KEY_PATH } from './kyotsu.js';
 import { $ } from './ui.js';
 
-export const S = { cfg: {}, gh: null, store: null, kt: null, keys: null, files: [], cat: null, fields: {}, analysis: { byQ: new Map(), byUid: new Map(), all: [], names: {}, groups: [], ver: 0 }, rerender: () => {} };
+export const S = { cfg: {}, gh: null, store: null, kt: null, keys: null, keysError: '', files: [], cat: null, fields: {}, analysis: { byQ: new Map(), byUid: new Map(), all: [], names: {}, groups: [], ver: 0 }, rerender: () => {} };
 const FIELDS_PATH = 'kakomon-data/fields.json';
 
 const CFG = 'kk-cfg';
@@ -40,6 +40,8 @@ export function connect() {
   S.store?.dispose();
   S.kt?.dispose();
   S.gh = new GitHub(S.cfg);
+  S.keys = null;
+  S.keysError = '';
   S.store = new Store(S.gh, syncState);
   S.kt = new Store(S.gh, syncState, KT_SPEC); // 共通テストの記録
   S.store.onAuthError = S.kt.onAuthError = () => { if (!S.authError) { S.authError = true; location.hash = '#/setup'; } };
@@ -60,7 +62,8 @@ export async function refresh() {
     const [files] = await Promise.all([S.gh.tree(), S.store.pull(), S.kt.pull().catch(e => S.kt.setState('error', e))]);
     S.files = files;
     rebuild();
-    await Promise.all([loadFields(), loadAnalysis(), loadKeys()]);
+    // 正解表は分析データを待たずに画面へ出す
+    await Promise.all([loadFields(), loadAnalysis(), loadKeys().then(() => S.rerender())]);
     S.rerender();
     syncState();
   } catch (e) {
@@ -70,11 +73,21 @@ export async function refresh() {
   }
 }
 
-// 共通テストの正解表。読めないときは null のまま（画面はその旨を出す）
+// 共通テストの正解表。通信の一時的な失敗は2回までやり直す。
+// それでも読めないときは、前に読めた分を残し、理由を keysError に入れる（画面に出す）
 export async function loadKeys() {
   const f = fileAt(KEY_PATH);
   if (!f) { S.keys = S.files.length ? {} : null; return; }
-  try { S.keys = JSON.parse(await getText(f)).keys || {}; } catch { S.keys = null; }
+  for (let i = 1; ; i++) {
+    try {
+      S.keys = JSON.parse(await getText(f)).keys || {};
+      S.keysError = '';
+      return;
+    } catch (e) {
+      if (i >= 3) { S.keysError = String(e.message || e); return; }
+      await new Promise(r => setTimeout(r, 1000 * i));
+    }
+  }
 }
 
 // Claude が分類した出題分野（kakomon-data/fields.json）。{ "大学|科目|年度": ["整数", …] }

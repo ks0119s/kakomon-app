@@ -424,7 +424,10 @@ function examView(el, subject, year, kind) {
 
   ${k ? (draft ? sheetHtml(k, draft, tries.length > 0) : resultHtml(k, tries, { key, asked, hasProblem: hasQ(list) })) : `<section>
     <h2>得点</h2>
-    <p class="muted">${S.keys ? 'この回は正解表がないので、得点は手で入れます。' : '正解表を読み込んでいます。読み込めないときは、通信を確認してください。'}</p>
+    ${asked.explain ? `<div class="row"><a class="btn primary" href="${href('file', asked.explain.path)}">解説を読む</a></div>` : ''}
+    <p class="muted">${S.keys ? 'この回は正解表がないので、得点は手で入れます。'
+      : S.keysError ? `正解表を読み込めませんでした（${esc(S.keysError)}）。` : '正解表を読み込んでいます。'}</p>
+    ${S.keys ? '' : '<div class="row"><button type="button" class="btn" data-act="reload">もう一度読み込む</button></div>'}
     ${scoreForm}
   </section>`}
 
